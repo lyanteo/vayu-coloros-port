@@ -91,7 +91,7 @@ for img in "$I"/*.img; do
   esac
   pname="${name%_a}"
   case "$pname" in
-    system|system_ext|product|vendor|odm|vendor_dlkm|odm_dlkm|system_dlkm|mi_ext|my_*) ;;
+    system|system_ext|product|vendor|odm|vendor_dlkm|odm_dlkm|system_dlkm|mi_ext|cust|my_*) ;;
     *) continue ;;
   esac
   if file "$img" | grep -qi 'sparse'; then

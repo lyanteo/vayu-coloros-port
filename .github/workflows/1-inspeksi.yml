@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       port_url:
-        description: "Link ROM port (ColorOS sweet)"
-        default: "https://pixeldrain.com/u/2k2QBR2h"
-        required: true
+        description: "Link ROM port (kosongkan untuk lewati)"
+        default: ""
+        required: false
       base_url:
-        description: "Link ROM base (LineageOS vayu)"
-        default: "https://pixeldrain.com/u/qjqkmEKq"
+        description: "Link ROM base/vayu (pixeldrain, Google Drive, atau link langsung)"
+        default: "https://drive.google.com/file/d/1EL9Unp9RlD83A5LQ7zgpYE_wq_ckkfie/view?usp=sharing"
         required: true
 
 permissions:
@@ -35,6 +35,7 @@ jobs:
           mkdir -p ~/tools
           curl -fsSL -o /tmp/pdg.tgz https://github.com/ssut/payload-dumper-go/releases/download/1.3.0/payload-dumper-go_1.3.0_linux_amd64.tar.gz
           tar -xzf /tmp/pdg.tgz -C /tmp && sudo mv /tmp/payload-dumper-go /usr/local/bin/
+          pip3 install -q --break-system-packages gdown || pip3 install -q gdown
           curl -fsSL -o ~/tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
           curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
           fsck.erofs --help 2>&1 | head -n 3 || true
@@ -48,8 +49,12 @@ jobs:
               url="https://pixeldrain.com/api/file/${BASH_REMATCH[1]}?download"
             fi
             echo "Mengunduh $url"
+            if [[ "$url" == *drive.google.com* ]]; then
+              gdown --fuzzy "$url" -O "$GITHUB_WORKSPACE/dl/$out"
+            else
             aria2c -x 8 -s 8 --max-tries=5 --retry-wait=10 -o "$out" -d "$GITHUB_WORKSPACE/dl" "$url" \
               || curl -fL --retry 5 -o "$GITHUB_WORKSPACE/dl/$out" "$url"
+            fi
             ls -lh "$GITHUB_WORKSPACE/dl/$out"
             if file "$GITHUB_WORKSPACE/dl/$out" | grep -qiv 'zip'; then
               echo "::error::$out bukan file zip (mungkin dibatasi pixeldrain). Coba link lain."
@@ -57,22 +62,24 @@ jobs:
             fi
           }
           mkdir -p dl
-          dl "${{ inputs.port_url }}" port.zip
+          if [ -n "${{ inputs.port_url }}" ]; then dl "${{ inputs.port_url }}" port.zip; fi
           dl "${{ inputs.base_url }}" base.zip
           df -h /
 
       - name: Bongkar ROM base (vayu)
         run: bash scripts/unpack.sh dl/base.zip work/base
 
-      - name: Bongkar ROM port (sweet)
+      - name: Bongkar ROM port
+        if: inputs.port_url != ''
         run: bash scripts/unpack.sh dl/port.zip work/port
 
       - name: Buat laporan
         if: always()
         run: |
           mkdir -p laporan
-          bash scripts/report.sh "BASE - LineageOS vayu" work/base > laporan/base.md || true
-          bash scripts/report.sh "PORT - ColorOS sweet" work/port > laporan/port.md || true
+          touch laporan/base.md laporan/port.md
+          bash scripts/report.sh "BASE/VAYU" work/base > laporan/base.md || true
+          [ -d work/port ] && { bash scripts/report.sh "PORT" work/port > laporan/port.md || true; }
           cat laporan/base.md laporan/port.md >> "$GITHUB_STEP_SUMMARY"
           cat laporan/base.md laporan/port.md
           # simpan semua build.prop, vintf manifest & meta untuk dipelajari
