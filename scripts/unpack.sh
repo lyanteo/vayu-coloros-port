@@ -41,7 +41,7 @@ find "$Z" -name '*.new.dat' -print0 | while IFS= read -r -d '' f; do
 done
 
 # 4) super.img (bisa sparse, bisa terpecah super.img.0, .1, ...)
-SUPER_PARTS=$(find "$Z" -name 'super.img*' ! -name '*.zst' | sort || true)
+SUPER_PARTS=$(find "$Z" -name 'super.img*' ! -name '*.zst' | sort -V || true)
 if [[ -n "$SUPER_PARTS" ]]; then
   echo "== super ditemukan: $SUPER_PARTS"
   if [[ $(echo "$SUPER_PARTS" | wc -l) -gt 1 ]]; then
