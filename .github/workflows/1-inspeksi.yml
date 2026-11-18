@@ -50,7 +50,9 @@ jobs:
             fi
             echo "Mengunduh $url"
             if [[ "$url" == *drive.google.com* ]]; then
-              gdown --fuzzy "$url" -O "$GITHUB_WORKSPACE/dl/$out"
+              gid=$(echo "$url" | sed -E 's#.*/d/([^/?]+).*#\1#; s#.*[?&]id=([^&]+).*#\1#')
+              echo "Google Drive id: $gid"
+              gdown "https://drive.google.com/uc?id=$gid" -O "$GITHUB_WORKSPACE/dl/$out"
             else
             aria2c -x 8 -s 8 --max-tries=5 --retry-wait=10 -o "$out" -d "$GITHUB_WORKSPACE/dl" "$url" \
               || curl -fL --retry 5 -o "$GITHUB_WORKSPACE/dl/$out" "$url"
