@@ -61,6 +61,14 @@ if [[ -n "$SUPER_PARTS" ]]; then
   rm -f "$I/super.raw"
 fi
 
+# 4b) super_empty (base OTA non-A/B) -> info ukuran super & grup partisi
+SE=$(find "$Z" -name '*super_empty*.img' | head -n1 || true)
+if [[ -n "$SE" ]]; then
+  echo "== super_empty: $SE"
+  python3 "$TOOLS/lpunpack.py" --info "$SE" > "$OUT/super_info.txt" 2>&1 || true
+  cp -f "$SE" "$OUT/super_empty.img"
+fi
+
 # 5) image lain yang tergeletak di zip (images/*.img, firmware, boot, dll)
 find "$Z" -name '*.img' -print0 | while IFS= read -r -d '' f; do
   mv -f "$f" "$I/" 2>/dev/null || true
