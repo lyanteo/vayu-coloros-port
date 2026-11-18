@@ -36,7 +36,7 @@ jobs:
       - name: Pasang alat
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils android-sdk-libsparse-utils mkbootimg lz4 zstd brotli e2fsprogs attr cpio file unzip python3 aria2 binutils >/dev/null
+          sudo apt-get install -y -qq erofs-utils android-sdk-libsparse-utils lz4 zstd brotli e2fsprogs attr cpio file unzip python3 aria2 binutils >/dev/null
           mkdir -p ~/tools
           curl -fsSL -o /tmp/pdg.tgz https://github.com/ssut/payload-dumper-go/releases/download/1.3.0/payload-dumper-go_1.3.0_linux_amd64.tar.gz
           tar -xzf /tmp/pdg.tgz -C /tmp && sudo mv /tmp/payload-dumper-go /usr/local/bin/
@@ -44,7 +44,13 @@ jobs:
           curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
           pip3 install -q --break-system-packages gdown || true
           chmod +x tools/bin/* scripts/*.sh
-          which unpack_bootimg mkbootimg simg2simg fsck.erofs
+          # magiskboot dari APK Magisk resmi
+          MURL=$(curl -fsSL https://api.github.com/repos/topjohnwu/Magisk/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.apk')][0])")
+          echo "Magisk: $MURL"
+          curl -fsSL -o /tmp/magisk.apk "$MURL"
+          unzip -p /tmp/magisk.apk lib/x86_64/libmagiskboot.so > /tmp/magiskboot
+          sudo install -m 755 /tmp/magiskboot /usr/local/bin/magiskboot
+          which magiskboot simg2simg fsck.erofs
 
       - name: Unduh & bongkar ROM base (vayu)
         run: |

@@ -148,46 +148,30 @@ log "vendor.img: $(du -h "$O/vendor.img" | cut -f1), odm.img: $(du -h "$O/odm.im
 EXTRA=()
 if [[ -f "$B/mi_ext.img" ]]; then to_raw "$B/mi_ext.img"; mv -f "$B/mi_ext.img" "$O/mi_ext.img"; EXTRA+=(mi_ext); fi
 
-# ---------- 6. Boot: fstab erofs di ramdisk + SELinux permissive (debug) ----------
+# ---------- 6. Boot: fstab erofs di ramdisk + SELinux permissive (debug), via magiskboot ----------
 BW="$W/boot"; rm -rf "$BW"; mkdir -p "$BW/rd"
-unpack_bootimg --boot_img "$B/boot.img" --out "$BW/unpacked" --format mkbootimg > "$BW/args.txt"
-RD="$BW/unpacked/ramdisk"
-if [[ -s "$RD" ]]; then
-  if file "$RD" | grep -qi 'lz4'; then COMP=lz4; lz4 -dc "$RD" > "$BW/rd.cpio"
-  elif file "$RD" | grep -qi 'gzip'; then COMP=gzip; gzip -dc "$RD" > "$BW/rd.cpio"
-  else COMP=none; cp "$RD" "$BW/rd.cpio"; fi
-  (cd "$BW/rd" && cpio -idm --quiet < "$BW/rd.cpio")
+cp -f "$B/boot.img" "$BW/boot.img"
+( cd "$BW" && magiskboot unpack -h boot.img ) | tee -a "$REPORT" || true
+if [[ -s "$BW/ramdisk.cpio" ]]; then
+  (cd "$BW/rd" && cpio -idm --quiet < "$BW/ramdisk.cpio")
   FOUND=0
   while IFS= read -r f; do
     python3 "$ROOT/scripts/tools.py" fstab "$f" | tee -a "$REPORT"; FOUND=1
-  done < <(find "$BW/rd" -name 'fstab*' -type f)
-  [[ "$FOUND" == "0" ]] && log "ramdisk boot tidak berisi fstab (first-stage pakai fstab vendor/dt)"
-  (cd "$BW/rd" && find . | LC_ALL=C sort | cpio -o -H newc -R root:root --quiet > "$BW/rd.new.cpio")
-  case "$COMP" in
-    lz4) lz4 -l -12 --favor-decSpeed -c "$BW/rd.new.cpio" > "$RD" ;;
-    gzip) gzip -9 -c "$BW/rd.new.cpio" > "$RD" ;;
-    none) cp "$BW/rd.new.cpio" "$RD" ;;
-  esac
-  log "ramdisk boot ($COMP) diperbarui"
+  done < <(find "$BW/rd" -name 'fstab.qcom' -type f)
+  [[ "$FOUND" == "0" ]] && log "ramdisk boot tidak berisi fstab.qcom"
+  (cd "$BW/rd" && find . | LC_ALL=C sort | cpio -o -H newc -R root:root --quiet > "$BW/ramdisk.cpio")
+  log "ramdisk boot diperbarui"
 fi
-ARGS=$(cat "$BW/args.txt")
-if [[ "$DEBUG" == "1" ]]; then
-  # tambahkan androidboot.selinux=permissive ke cmdline
-  ARGS=$(python3 - "$ARGS" <<'PY'
-import shlex, sys
-a = shlex.split(sys.argv[1])
-if "--cmdline" in a:
-    i = a.index("--cmdline") + 1
-    if "androidboot.selinux=" not in a[i]:
-        a[i] = (a[i] + " androidboot.selinux=permissive").strip()
-else:
-    a += ["--cmdline", "androidboot.selinux=permissive"]
-print(shlex.join(a))
-PY
-)
-  log "boot: SELinux permissive (debug)"
+if [[ "$DEBUG" == "1" && -f "$BW/header" ]]; then
+  if grep -q '^cmdline=' "$BW/header"; then
+    grep -q 'androidboot.selinux=' "$BW/header" || sed -i 's/^cmdline=\(.*\)$/cmdline=\1 androidboot.selinux=permissive/' "$BW/header"
+  else
+    echo "cmdline=androidboot.selinux=permissive" >> "$BW/header"
+  fi
+  log "boot: SELinux permissive (debug) → $(grep '^cmdline=' "$BW/header" | cut -c1-200)"
 fi
-eval mkbootimg $ARGS -o "$O/boot.img"
+( cd "$BW" && magiskboot repack boot.img new-boot.img )
+cp -f "$BW/new-boot.img" "$O/boot.img"
 for f in dtbo vbmeta vbmeta_system; do [[ -f "$B/$f.img" ]] && cp -f "$B/$f.img" "$O/"; done
 
 # ---------- 7. Ukuran & super ----------
