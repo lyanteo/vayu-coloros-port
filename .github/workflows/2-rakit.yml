@@ -1,0 +1,100 @@
+name: 2 - Rakit ColorOS untuk vayu
+
+on:
+  workflow_dispatch:
+    inputs:
+      port_url:
+        description: "ROM ColorOS (port sweet)"
+        default: "https://pixeldrain.com/u/2k2QBR2h"
+        required: true
+      base_url:
+        description: "ROM base vayu (vendor/boot/odm)"
+        default: "https://pixeldrain.com/u/YrycooCf"
+        required: true
+      debug:
+        description: "Mode debug (adb tanpa izin, SELinux permissive, log boot)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  rakit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kosongkan disk runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules /opt/microsoft /opt/google || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          sudo swapoff -a && sudo rm -f /mnt/swapfile /swapfile || true
+          df -h / /mnt
+
+      - name: Pasang alat
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq erofs-utils android-sdk-libsparse-utils mkbootimg lz4 zstd brotli e2fsprogs attr cpio file unzip python3 aria2 binutils >/dev/null
+          mkdir -p ~/tools
+          curl -fsSL -o /tmp/pdg.tgz https://github.com/ssut/payload-dumper-go/releases/download/1.3.0/payload-dumper-go_1.3.0_linux_amd64.tar.gz
+          tar -xzf /tmp/pdg.tgz -C /tmp && sudo mv /tmp/payload-dumper-go /usr/local/bin/
+          curl -fsSL -o ~/tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
+          curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
+          pip3 install -q --break-system-packages gdown || true
+          chmod +x tools/bin/* scripts/*.sh
+          which unpack_bootimg mkbootimg simg2simg fsck.erofs
+
+      - name: Unduh & bongkar ROM base (vayu)
+        run: |
+          bash scripts/dl.sh "${{ inputs.base_url }}" dl/base.zip
+          SKIP_EXTRACT=1 bash scripts/unpack.sh dl/base.zip work/base
+          # yang dipakai dari base hanya vendor, odm, mi_ext, boot, dtbo, vbmeta
+          rm -f work/base/img/{system,system_ext,product}.img
+          rm -rf work/base/zip
+          df -h /
+
+      - name: Unduh & bongkar ROM ColorOS
+        run: |
+          bash scripts/dl.sh "${{ inputs.port_url }}" dl/port.zip
+          SKIP_EXTRACT=1 bash scripts/unpack.sh dl/port.zip work/port
+          rm -f work/port/img/{vendor,boot,dtbo,cust,logo,vbmeta,vbmeta_system}.img
+          rm -rf work/port/zip
+          ls -lh work/base/img work/port/img
+          df -h /
+
+      - name: Rakit
+        run: |
+          sudo -E env DEBUG=${{ inputs.debug && '1' || '0' }} PATH="$PATH" bash scripts/build.sh
+          sudo chown -R "$USER" out work laporan-rakit.md || true
+          cp flash/* out/
+          cat laporan-rakit.md >> "$GITHUB_STEP_SUMMARY"
+          cat laporan-rakit.md
+
+      - name: Simpan laporan ke branch 'laporan'
+        if: always()
+        run: |
+          mkdir -p /tmp/lap && cp laporan-rakit.md /tmp/lap/ 2>/dev/null || echo "rakit gagal sebelum laporan" > /tmp/lap/laporan-rakit.md
+          cd /tmp/lap
+          git init -q -b laporan
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Laporan rakit run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" laporan
+
+      - name: Terbitkan sebagai Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="rakit-${{ github.run_number }}"
+          cat > notes.md <<EOF
+          ColorOS 16.1 (port sweet) di atas vendor/boot vayu (port HyperOS). Debug: ${{ inputs.debug }}
+
+          **Uji coba. Bisa bootloop.** Backup persist/EFS dulu.
+          1. Unduh SEMUA file ke satu folder di PC (bersama fastboot).
+          2. HP ke mode fastboot (Power + Volume Bawah), sambungkan USB.
+          3. Windows: jalankan flash_windows.bat  •  Linux/Mac: flash_linux.sh
+          4. Kalau bootloop: masuk TWRP, ambil /data/local/tmp/boot_log*.txt dan /sys/fs/pstore/console-ramoops-0
+          EOF
+          gh release create "$TAG" out/* --prerelease --title "ColorOS vayu – uji #${{ github.run_number }}" --notes-file notes.md

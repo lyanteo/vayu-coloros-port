@@ -82,7 +82,8 @@ find "$Z" \( -name 'dynamic_partitions_op_list' -o -name 'dynamic_partitions_inf
   cp -f "$f" "$OUT/meta/$(echo "${f#"$Z"/}" | tr '/' '_')" 2>/dev/null || true
 done
 
-# 7) ekstrak isi partisi logis
+# 7) ekstrak isi partisi logis (lewati kalau SKIP_EXTRACT=1)
+[[ "${SKIP_EXTRACT:-0}" == "1" ]] && { ls -la "$I" | tee "$OUT/img_list.txt"; exit 0; }
 for img in "$I"/*.img; do
   [[ -e "$img" ]] || continue
   name="$(basename "$img" .img)"
