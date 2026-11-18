@@ -62,7 +62,7 @@ to_raw "$P/odm.img"
 fsck.erofs --extract="$W/port_odm" --xattrs "$P/odm.img" >/dev/null 2>&1 \
   || fsck.erofs --extract="$W/port_odm" "$P/odm.img" >/dev/null
 VAYU_ODM_FILES=$(cd "$M/odm" && find . -type f | sort)
-cp -a --no-clobber "$W/port_odm/." "$M/odm/"
+cp -a --update=none "$W/port_odm/." "$M/odm/" 2>/dev/null || cp -a -n "$W/port_odm/." "$M/odm/"
 log "odm: $(cd "$W/port_odm" && find . -type f | wc -l) file OPLUS disalin (file vayu tidak ditimpa)"
 # gabung manifest & prop
 if [[ -f "$W/port_odm/etc/vintf/manifest.xml" && -f "$M/odm/etc/vintf/manifest.xml" ]]; then
@@ -131,7 +131,12 @@ done
   echo
   echo "### File odm baru dari ColorOS (contoh 60 pertama)"
   echo '```'
-  comm -13 <(echo "$VAYU_ODM_FILES") <(cd "$M/odm" && find . -type f | sort) | head -n 60
+  comm -13 <(echo "$VAYU_ODM_FILES") <(cd "$M/odm" && find . -type f | sort) > "$W/odm_new.txt" || true
+  sed -n '1,60p' "$W/odm_new.txt"
+  echo '```'
+  echo "### fstab vendor (partisi logis)"
+  echo '```'
+  for f in "$M"/vendor/etc/fstab*; do echo "# $(basename "$f")"; grep -E 'logical|first_stage' "$f" || true; done
   echo '```'
 } >> "$REPORT"
 
