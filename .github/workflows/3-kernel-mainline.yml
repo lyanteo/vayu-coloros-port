@@ -63,9 +63,12 @@ jobs:
           make O=out defconfig
           EXTRA=$(ls arch/arm64/configs/*sm8150*.config 2>/dev/null || true)
           echo "Fragment SoC: ${EXTRA:-(tidak ada)}"
-          ./scripts/kconfig/merge_config.sh -m -O out out/.config $EXTRA ../kernel/android.config
+          if grep -q '^config ANDROID_BINDER_IPC$' drivers/android/Kconfig; then BINDER=../kernel/binder-c.config; else BINDER=../kernel/binder-rust.config; fi
+          echo "Binder: $BINDER"
+          ./scripts/kconfig/merge_config.sh -m -O out out/.config $EXTRA ../kernel/android.config $BINDER
           make O=out olddefconfig
           sh ../kernel/check-config.sh ../kernel/android.config out/.config
+          sh ../kernel/check-config.sh $BINDER out/.config
 
       - name: Build
         working-directory: linux
