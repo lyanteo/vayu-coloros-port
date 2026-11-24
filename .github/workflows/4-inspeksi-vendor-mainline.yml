@@ -66,19 +66,15 @@ jobs:
           {
           echo "== boot.img =="; file boot.img
           python3 - <<'EOF'
-          import zlib,re
+          import struct
           d=open('boot.img','rb').read()
-          print("header:", d[:8])
-          i=d.find(b'\x1f\x8b\x08')
-          k=d
-          if i>=0:
-              try: k=zlib.decompressobj(31).decompress(d[i:])
-              except Exception as e: print("gzip gagal:",e)
-          m=re.search(rb'Linux version [^\n\x00]+',k)
-          print(m.group(0).decode(errors='replace') if m else "Linux version tidak ditemukan")
-          c=re.search(rb'androidboot[^\x00]{0,400}',d)
-          print("cmdline:", c.group(0).decode(errors='replace') if c else "-")
+          ks=struct.unpack_from('<I',d,8)[0]; ps=struct.unpack_from('<I',d,36)[0]
+          open('kernel.bin','wb').write(d[ps:ps+ks])
+          print("kernel size",ks,"page",ps)
           EOF
+          file kernel.bin
+          ( lz4 -dc kernel.bin 2>/dev/null || gzip -dc kernel.bin 2>/dev/null || cat kernel.bin ) | strings | grep -m1 "Linux version"
+          strings boot.img | grep -m1 -oE "androidboot[^\"]{0,300}" || true
           } | tee ../../kernel-info.txt || true
 
       - name: Bongkar vendor
@@ -94,6 +90,7 @@ jobs:
       - name: Laporan
         working-directory: rom/vendor
         run: |
+          set +e
           R=../../laporan-vendor.txt
           {
           echo "##### build.prop"; grep -hE "ro.vendor.build.(fingerprint|version.release|version.sdk)|ro.board.platform|ro.product.vendor.device|ro.vendor.build.security_patch" build.prop etc/build.prop 2>/dev/null
