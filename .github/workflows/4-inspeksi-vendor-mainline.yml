@@ -58,7 +58,7 @@ jobs:
           out.close()
           EOF
           fi
-          ls -lh img
+          cd "$GITHUB_WORKSPACE/rom" && ls -lh img
 
       - name: Info kernel bawaan ROM
         working-directory: rom/img
