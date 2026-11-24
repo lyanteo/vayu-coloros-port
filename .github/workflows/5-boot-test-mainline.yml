@@ -25,7 +25,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Alat
-        run: sudo apt-get update && sudo apt-get install -y mkbootimg cpio unzip file
+        run: |
+          sudo apt-get update && sudo apt-get install -y cpio unzip file
+          git clone --depth 1 https://android.googlesource.com/platform/system/tools/mkbootimg /opt/mkbootimg
+          printf '#!/bin/sh\nexec python3 /opt/mkbootimg/mkbootimg.py "$@"\n' | sudo tee /usr/local/bin/mkbootimg
+          printf '#!/bin/sh\nexec python3 /opt/mkbootimg/unpack_bootimg.py "$@"\n' | sudo tee /usr/local/bin/unpack_bootimg
+          sudo chmod +x /usr/local/bin/mkbootimg /usr/local/bin/unpack_bootimg
+          mkbootimg --help | head -2
 
       - name: Ambil kernel 7.0 dari workflow 3
         uses: actions/download-artifact@v4
