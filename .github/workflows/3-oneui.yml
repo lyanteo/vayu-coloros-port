@@ -182,13 +182,12 @@ jobs:
           **Uji coba. Bisa bootloop.** Untuk TWRP, tanpa PC.
 
           1. Di TWRP: backup persist, modem, EFS + ROM sekarang (simpan di microSD/OTG kalau ada).
-          PILIH SALAH SATU:
-          A) Zip TWRP (lebih kecil): unduh semua *_vayu_*.7z.00x (BUKAN yang _super), buka .7z.001 di ZArchiver -> Extract -> 1 file .zip.
-             TWRP -> Install -> zip itu.
-          B) super.img: unduh semua *_super.7z.00x + *_flasher_superimg.zip. Extract .7z.001 -> super.img.zst.
-             Taruh super.img.zst dan flasher di SATU folder. TWRP -> Install -> flasher. Lalu Reboot -> Recovery.
-          Setelah A atau B: TWRP -> Wipe -> Format Data -> ketik yes. Reboot System.
-          6. Boot pertama 5-10 menit. JANGAN restart sebelum 3 menit.
-          7. Kalau bootloop: masuk TWRP, salin /data/local/tmp/boot_log.txt, boot_dmesg.txt dan /sys/fs/pstore/console-ramoops-0
+          Cara pasang (tanpa PC, TWRP + ZArchiver):
+          1. Unduh SEMUA *_super.7z.001, *_super.7z.002 dan *_flasher_superimg.zip ke SATU folder (sebaiknya microSD).
+          2. ZArchiver: buka *_super.7z.001 -> Extract -> keluar super.img.zst (cek MD5 dengan super.img.zst.md5).
+          3. TWRP -> Install -> pilih *_flasher_superimg.zip. Setelah selesai: Reboot -> Recovery.
+          4. TWRP -> Wipe -> Format Data -> ketik yes. Reboot System.
+          5. Boot pertama 5-10 menit. JANGAN restart sebelum 3 menit.
+          6. Kalau bootloop: masuk TWRP, salin /data/local/tmp/boot_log.txt, boot_dmesg.txt dan /sys/fs/pstore/console-ramoops-0
           EOF
           gh release create "$TAG" out/* --prerelease --title "One UI 8 vayu – uji #${{ github.run_number }}" --notes-file notes.md

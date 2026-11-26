@@ -336,15 +336,13 @@ UB="$W/base/update-binary"
 [[ -f "$UB" ]] || { echo "::error::update-binary MIUI tidak ada"; exit 1; }
 NAME="OneUI8_vayu_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)"
 ZARM="${TOOLS:-$HOME/tools}/zstd-arm64"
-if [[ -x "$ZARM" ]]; then
-  echo -e "\n## Varian B: super.img" >> "$REPORT"; echo '```' >> "$REPORT"
-  bash "$ROOT/scripts/oneui/mksuper.sh" "$O" "$DEV" "$GRP" "$NAME" "$ZARM" > "$W/mksuper.log" 2>&1 || warn "varian super.img gagal (lihat log)"; tail -20 "$W/mksuper.log" >> "$REPORT"
-  echo '```' >> "$REPORT"
-else
-  warn "zstd arm64 tidak ada → varian super.img dilewati"
+[[ -x "$ZARM" ]] || { echo "::error::zstd arm64 tidak ada"; exit 1; }
+echo -e "\n## Paket super.img (untuk TWRP)" >> "$REPORT"; echo '```' >> "$REPORT"
+if ! bash "$ROOT/scripts/oneui/mksuper.sh" "$O" "$DEV" "$GRP" "$NAME" "$ZARM" > "$W/mksuper.log" 2>&1; then
+  tail -30 "$W/mksuper.log" >> "$REPORT"; echo '```' >> "$REPORT"; echo "::error::paket super.img gagal"; exit 1
 fi
-echo -e "\n## Varian A: zip TWRP" >> "$REPORT"; echo '```' >> "$REPORT"
-bash "$ROOT/scripts/oneui/mkzip.sh" "$O" "$GRP" "$UB" "$NAME" 2>&1 | tail -40 >> "$REPORT"
+grep -v 'Invalid sparse file format' "$W/mksuper.log" | tail -15 >> "$REPORT"
 echo '```' >> "$REPORT"
+rm -f "$O"/system.img "$O"/product.img "$O"/vendor.img "$O"/odm.img
 rm -f "$O"/boot.img "$O"/dtbo.img "$O"/vbmeta*.img
 ls -lh "$O" | tee -a "$REPORT"
