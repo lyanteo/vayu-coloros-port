@@ -111,11 +111,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dl/sam
+          samloader --help || true
+          samloader check --help || true
+          samloader download --help || true
+          # samloader 2.x: opsi setelah subperintah; versi lama: sebelum
+          sl() { local c="$1"; shift; samloader "$c" -m "$SAM_MODEL" -r "$SAM_REGION" "$@" || samloader -m "$SAM_MODEL" -r "$SAM_REGION" "$c" "$@"; }
           if [ -n "$SAM_URL" ]; then
             KEY=url-$(echo -n "$SAM_URL" | md5sum | cut -c1-10)
           else
-            samloader -m "$SAM_MODEL" -r "$SAM_REGION" check | tee dl/sam/versi.txt
-            KEY=$(head -n1 dl/sam/versi.txt | tr -c 'A-Za-z0-9.\n' '_' | cut -c1-60)
+            sl check | tee dl/sam/versi.txt || true
+            KEY=$(grep -oE '[A-Z0-9]{8,}/[A-Z0-9]{8,}(/[A-Z0-9]*)?' dl/sam/versi.txt | head -n1 | cut -d/ -f1)
+            [ -n "$KEY" ] || { echo "::error::Gagal cek versi firmware Samsung (lihat bantuan samloader di atas). Isi sam_url manual."; exit 1; }
           fi
           TAG="sumber-sam-$SAM_MODEL-$KEY"
           echo "cache tag: $TAG"
@@ -123,9 +129,9 @@ jobs:
             if [ -n "$SAM_URL" ]; then
               bash scripts/dl.sh "$SAM_URL" dl/sam/fw.zip
             else
-              (cd dl/sam && samloader -m "$SAM_MODEL" -r "$SAM_REGION" download)
+              (cd dl/sam && sl download)
               ls -lh dl/sam
-              mv "$(ls -S dl/sam/*.zip | head -n1)" dl/sam/fw.zip
+              mv "$(ls -S dl/sam/* | grep -v versi | head -n1)" dl/sam/fw.zip
             fi
             bash scripts/oneui/cache.sh put "$TAG" dl/sam/fw.zip "Firmware $SAM_MODEL $KEY"
           fi
