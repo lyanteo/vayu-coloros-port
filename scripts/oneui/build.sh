@@ -51,6 +51,27 @@ shrink_ext4() {
   e2fsck -fy "$1" >/dev/null 2>&1 || true
   local sz; sz=$(stat -c %s "$1"); truncate -s $(( (sz + 4095) / 4096 * 4096 )) "$1"
 }
+# susun ulang image ext4 dengan ukuran pas isi (resize2fs -M tidak mengecilkan image ini)
+repack_ext4() { # <img>
+  local img="$1" n; n="$(basename "$img" .img)"
+  local a="$M/pk_old_$n" b="$M/pk_new_$n"; mkdir -p "$a" "$b"
+  mount -o loop,ro "$img" "$a"
+  local used inodes size
+  used=$(du -sxb "$a" | cut -f1); inodes=$(find "$a" -xdev | wc -l)
+  size=$(( (used * 108 / 100 + inodes * 512 + 96*1024*1024 + 4095) / 4096 * 4096 ))
+  truncate -s "$size" "$img.new"
+  mkfs.ext4 -q -F -O ^has_journal,^metadata_csum,^64bit -b 4096 -m 0 -I 256 -N $(( inodes + inodes / 10 + 512 )) -L "$n" "$img.new"
+  mount -o loop,rw "$img.new" "$b"
+  cp -a "$a/." "$b/"
+  local la lb; la=$(getfattr -n security.selinux --only-values "$a" 2>/dev/null | tr -d '\0' || true)
+  [[ -n "$la" ]] && setfattr -n security.selinux -v "$la" "$b" || true
+  local fa fb; fa=$(find "$a" -xdev ! -path "$a/lost+found*" | wc -l); fb=$(find "$b" -xdev ! -path "$b/lost+found*" | wc -l)
+  umount "$b"; umount "$a"
+  [[ "$fa" == "$fb" ]] || { echo "::error::repack $n: jumlah file beda ($fa vs $fb)"; exit 1; }
+  e2fsck -fy "$img.new" >/dev/null 2>&1 || true
+  mv -f "$img.new" "$img"
+  log "$n: disusun ulang $((size/1024/1024)) MiB (isi $((used/1024/1024)) MiB, $fa file)"
+}
 label_of() { getfattr -n security.selinux --only-values "$1" 2>/dev/null | tr -d '\0' || true; }
 
 {
@@ -140,7 +161,7 @@ grep -ho 'level="[0-9]*"' "$SR"/etc/vintf/compatibility_matrix*.xml 2>/dev/null 
 echo '```' >> "$REPORT"
 
 umount "$M/system"
-shrink_ext4 "$O/system.img"
+repack_ext4 "$O/system.img"
 
 for p in system_ext product; do
   [[ " ${SAM_PARTS[*]} " == *" $p "* ]] || continue
@@ -151,7 +172,7 @@ for p in system_ext product; do
   $PY debloat "$M/$p" "$ROOT/scripts/oneui/debloat.txt" | tee -a "$REPORT"
   echo '```' >> "$REPORT"
   umount "$M/$p"
-  shrink_ext4 "$O/$p.img"
+  repack_ext4 "$O/$p.img"
 done
 
 # ================= 2. VENDOR MIUI (murni, hanya fstab + debug) =================
@@ -208,7 +229,7 @@ EOF
   setfattr -n security.selinux -v "$CL" "$M/vendor/etc/init/vayu_bootlog.rc" || true
   log "mode debug: adb tanpa izin + log boot ke /data/local/tmp"
 fi
-umount "$M/vendor"; shrink_ext4 "$O/vendor.img"
+umount "$M/vendor"; repack_ext4 "$O/vendor.img"
 
 PARTS=(system "${EXTRA_MNT[@]}" vendor)
 if [[ -f "$B/odm.img" ]]; then to_raw "$B/odm.img"; mv -f "$B/odm.img" "$O/odm.img"; PARTS+=(odm); fi
