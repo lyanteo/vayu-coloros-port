@@ -84,9 +84,21 @@ jobs:
           samloader --version || true
 
       - name: Unduh & bongkar MIUI 12.5 Android 11 (base murni)
+        timeout-minutes: 75
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dl
-          aria2c -q -x 8 -s 8 --max-tries=5 -o base.zip -d dl "$BASE_URL" || aria2c -q -x 8 -s 8 --max-tries=5 -o base.zip -d dl "$BASE_MIRROR"
+          TAG=sumber-miui-V12.5.9.0.RJUMIXM
+          if ! bash scripts/oneui/cache.sh get "$TAG" dl/base.zip; then
+            # dua server sekaligus + progres tiap 30 detik; koneksi < 300 KB/s diganti
+            printf '%s\t%s\n  out=base.zip\n  dir=dl\n' "$BASE_URL" "$BASE_MIRROR" > /tmp/miui.uri
+            aria2c -i /tmp/miui.uri -x 16 -s 16 -k 4M \
+              --summary-interval=30 --console-log-level=warn --download-result=hide \
+              --lowest-speed-limit=300K --timeout=60 --max-tries=0 --retry-wait=5 --uri-selector=adaptive
+            echo "$BASE_MD5  dl/base.zip" | md5sum -c -
+            bash scripts/oneui/cache.sh put "$TAG" dl/base.zip "MIUI vayu V12.5.9.0.RJUMIXM (Android 11)"
+          fi
           echo "$BASE_MD5  dl/base.zip" | md5sum -c -
           SKIP_EXTRACT=1 bash scripts/unpack.sh dl/base.zip work/base
           rm -rf work/base/zip
@@ -94,15 +106,28 @@ jobs:
           df -h /
 
       - name: Unduh & bongkar firmware Samsung (One UI 8)
+        timeout-minutes: 120
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dl/sam
           if [ -n "$SAM_URL" ]; then
-            bash scripts/dl.sh "$SAM_URL" dl/sam/fw.zip
+            KEY=url-$(echo -n "$SAM_URL" | md5sum | cut -c1-10)
           else
             samloader -m "$SAM_MODEL" -r "$SAM_REGION" check | tee dl/sam/versi.txt
-            (cd dl/sam && samloader -m "$SAM_MODEL" -r "$SAM_REGION" download)
-            ls -lh dl/sam
-            mv "$(ls -S dl/sam/*.zip | head -n1)" dl/sam/fw.zip
+            KEY=$(head -n1 dl/sam/versi.txt | tr -c 'A-Za-z0-9.\n' '_' | cut -c1-60)
+          fi
+          TAG="sumber-sam-$SAM_MODEL-$KEY"
+          echo "cache tag: $TAG"
+          if ! bash scripts/oneui/cache.sh get "$TAG" dl/sam/fw.zip; then
+            if [ -n "$SAM_URL" ]; then
+              bash scripts/dl.sh "$SAM_URL" dl/sam/fw.zip
+            else
+              (cd dl/sam && samloader -m "$SAM_MODEL" -r "$SAM_REGION" download)
+              ls -lh dl/sam
+              mv "$(ls -S dl/sam/*.zip | head -n1)" dl/sam/fw.zip
+            fi
+            bash scripts/oneui/cache.sh put "$TAG" dl/sam/fw.zip "Firmware $SAM_MODEL $KEY"
           fi
           bash scripts/oneui/sam_unpack.sh dl/sam/fw.zip work/sam
           df -h /
