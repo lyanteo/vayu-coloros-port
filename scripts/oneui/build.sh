@@ -303,6 +303,17 @@ echo "total $((TOTAL/1024/1024)) MiB / grup $((GRP/1024/1024)) MiB" >> "$REPORT"
 if (( TOTAL > GRP )); then echo "::error::Total partisi melebihi super"; exit 1; fi
 UB="$W/base/update-binary"
 [[ -f "$UB" ]] || { echo "::error::update-binary MIUI tidak ada"; exit 1; }
-bash "$ROOT/scripts/oneui/mkzip.sh" "$O" "$GRP" "$UB" "OneUI8_vayu_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)" | tee -a "$REPORT"
+NAME="OneUI8_vayu_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)"
+ZARM="${TOOLS:-$HOME/tools}/zstd-arm64"
+if [[ -x "$ZARM" ]]; then
+  echo -e "\n## Varian B: super.img" >> "$REPORT"; echo '```' >> "$REPORT"
+  bash "$ROOT/scripts/oneui/mksuper.sh" "$O" "$DEV" "$GRP" "$NAME" "$ZARM" > "$W/mksuper.log" 2>&1 || warn "varian super.img gagal (lihat log)"; tail -20 "$W/mksuper.log" >> "$REPORT"
+  echo '```' >> "$REPORT"
+else
+  warn "zstd arm64 tidak ada → varian super.img dilewati"
+fi
+echo -e "\n## Varian A: zip TWRP" >> "$REPORT"; echo '```' >> "$REPORT"
+bash "$ROOT/scripts/oneui/mkzip.sh" "$O" "$GRP" "$UB" "$NAME" 2>&1 | tail -40 >> "$REPORT"
+echo '```' >> "$REPORT"
 rm -f "$O"/boot.img "$O"/dtbo.img "$O"/vbmeta*.img
 ls -lh "$O" | tee -a "$REPORT"

@@ -57,6 +57,15 @@ jobs:
           curl -fsSL -o ~/tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
           curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
           git clone -q --depth 1 https://github.com/xpirt/img2sdat ~/tools/img2sdat
+          # zstd statis arm64 untuk flasher super.img di TWRP (dikompilasi dengan zig)
+          (
+            set -e
+            pip3 install -q --break-system-packages ziglang
+            git clone -q --depth 1 -b v1.5.6 https://github.com/facebook/zstd /tmp/zstd
+            printf '#!/bin/sh\nexec python3 -m ziglang cc -target aarch64-linux-musl "$@"\n' > /tmp/zcc && chmod +x /tmp/zcc
+            make -C /tmp/zstd/programs zstd CC=/tmp/zcc LDFLAGS=-static HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0 -j4 >/dev/null
+            cp /tmp/zstd/programs/zstd ~/tools/zstd-arm64 && file ~/tools/zstd-arm64
+          ) || echo "::warning::gagal membuat zstd arm64, varian super.img dilewati"
           chmod +x tools/bin/* scripts/*.sh scripts/oneui/*.sh
           MURL=$(curl -fsSL https://api.github.com/repos/topjohnwu/Magisk/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.apk')][0])")
           curl -fsSL -o /tmp/magisk.apk "$MURL"
@@ -142,7 +151,7 @@ jobs:
 
       - name: Rakit
         run: |
-          sudo -E env DEBUG=$DEBUG PATH="$PATH" bash scripts/oneui/build.sh
+          sudo -E env DEBUG=$DEBUG PATH="$PATH" TOOLS="$HOME/tools" bash scripts/oneui/build.sh
           sudo chown -R "$USER" out work laporan-oneui.md || true
           cat laporan-oneui.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -173,10 +182,12 @@ jobs:
           **Uji coba. Bisa bootloop.** Untuk TWRP, tanpa PC.
 
           1. Di TWRP: backup persist, modem, EFS + ROM sekarang (simpan di microSD/OTG kalau ada).
-          2. Unduh SEMUA file .7z.001, .7z.002, ... ke folder yang sama.
-          3. Buka .7z.001 dengan ZArchiver -> Extract -> keluar 1 file .zip (cek MD5 dengan file .md5).
-          4. TWRP -> Install -> pilih .zip itu.
-          5. TWRP -> Wipe -> Format Data -> ketik yes. Reboot System.
+          PILIH SALAH SATU:
+          A) Zip TWRP (lebih kecil): unduh semua *_vayu_*.7z.00x (BUKAN yang _super), buka .7z.001 di ZArchiver -> Extract -> 1 file .zip.
+             TWRP -> Install -> zip itu.
+          B) super.img: unduh semua *_super.7z.00x + *_flasher_superimg.zip. Extract .7z.001 -> super.img.zst.
+             Taruh super.img.zst dan flasher di SATU folder. TWRP -> Install -> flasher. Lalu Reboot -> Recovery.
+          Setelah A atau B: TWRP -> Wipe -> Format Data -> ketik yes. Reboot System.
           6. Boot pertama 5-10 menit. JANGAN restart sebelum 3 menit.
           7. Kalau bootloop: masuk TWRP, salin /data/local/tmp/boot_log.txt, boot_dmesg.txt dan /sys/fs/pstore/console-ramoops-0
           EOF

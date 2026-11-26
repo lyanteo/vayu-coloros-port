@@ -22,7 +22,7 @@ cat "$OPL"
 # ---- image -> new.dat.br ----
 for p in "${PARTS[@]}"; do
   echo "== $p -> $p.new.dat.br"
-  python3 "$HOME/tools/img2sdat/img2sdat.py" "$O/$p.img" -o "$Z" -v 4 -p "$p" >/dev/null
+  python3 "${TOOLS:-$HOME/tools}/img2sdat/img2sdat.py" "$O/$p.img" -o "$Z" -v 4 -p "$p" >/dev/null
   rm -f "$O/$p.img"
   brotli -q 6 -w 24 --rm -o "$Z/$p.new.dat.br" "$Z/$p.new.dat"
   [[ -f "$Z/$p.patch.dat" ]] || : > "$Z/$p.patch.dat"
