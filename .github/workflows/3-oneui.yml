@@ -119,7 +119,7 @@ jobs:
           if [ -n "$SAM_URL" ]; then
             KEY=url-$(echo -n "$SAM_URL" | md5sum | cut -c1-10)
           else
-            sl check | tee dl/sam/versi.txt || true
+            sl check-update | tee dl/sam/versi.txt || true
             KEY=$(grep -oE '[A-Z0-9]{8,}/[A-Z0-9]{8,}(/[A-Z0-9]*)?' dl/sam/versi.txt | head -n1 | cut -d/ -f1)
             [ -n "$KEY" ] || { echo "::error::Gagal cek versi firmware Samsung (lihat bantuan samloader di atas). Isi sam_url manual."; exit 1; }
           fi
@@ -129,7 +129,7 @@ jobs:
             if [ -n "$SAM_URL" ]; then
               bash scripts/dl.sh "$SAM_URL" dl/sam/fw.zip
             else
-              (cd dl/sam && sl download)
+              sl download -d dl/sam
               ls -lh dl/sam
               mv "$(ls -S dl/sam/* | grep -v versi | head -n1)" dl/sam/fw.zip
             fi
