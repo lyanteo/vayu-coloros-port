@@ -52,10 +52,11 @@ jobs:
       - name: Pasang alat
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils secilc android-sdk-libsparse-utils lz4 zstd brotli e2fsprogs attr cpio file unzip python3 aria2 binutils >/dev/null
+          sudo apt-get install -y -qq erofs-utils secilc p7zip-full zip android-sdk-libsparse-utils lz4 zstd brotli e2fsprogs attr cpio file unzip python3 aria2 binutils >/dev/null
           mkdir -p ~/tools
           curl -fsSL -o ~/tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
           curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
+          git clone -q --depth 1 https://github.com/xpirt/img2sdat ~/tools/img2sdat
           chmod +x tools/bin/* scripts/*.sh scripts/oneui/*.sh
           MURL=$(curl -fsSL https://api.github.com/repos/topjohnwu/Magisk/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.apk')][0])")
           curl -fsSL -o /tmp/magisk.apk "$MURL"
@@ -101,6 +102,7 @@ jobs:
           fi
           echo "$BASE_MD5  dl/base.zip" | md5sum -c -
           SKIP_EXTRACT=1 bash scripts/unpack.sh dl/base.zip work/base
+          cp work/base/zip/META-INF/com/google/android/update-binary work/base/update-binary
           rm -rf work/base/zip
           ls -lh work/base/img; ls work/base/meta || true
           df -h /
@@ -142,7 +144,6 @@ jobs:
         run: |
           sudo -E env DEBUG=$DEBUG PATH="$PATH" bash scripts/oneui/build.sh
           sudo chown -R "$USER" out work laporan-oneui.md || true
-          cp flash/* out/
           cat laporan-oneui.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Simpan laporan ke branch 'laporan-oneui'
@@ -169,11 +170,14 @@ jobs:
           TAG="oneui-${{ github.run_number }}"
           cat > notes.md <<EOF
           One UI 8 (Galaxy S21 FE) di atas vendor/odm/boot MIUI 12.5 Android 11 murni. Debug: $DEBUG
+          **Uji coba. Bisa bootloop.** Untuk TWRP, tanpa PC.
 
-          **Uji coba pertama. Kemungkinan besar bootloop.** Backup persist/EFS/modem dulu.
-          1. Unduh SEMUA file ke satu folder di PC (bersama fastboot).
-          2. HP ke mode fastboot (Power + Volume Bawah), sambungkan USB.
-          3. Windows: flash_windows.bat  •  Linux/Mac: flash_linux.sh
-          4. Kalau bootloop: masuk TWRP, ambil /data/local/tmp/boot_log*.txt, /data/local/tmp/boot_dmesg.txt dan /sys/fs/pstore/console-ramoops-0
+          1. Di TWRP: backup persist, modem, EFS + ROM sekarang (simpan di microSD/OTG kalau ada).
+          2. Unduh SEMUA file .7z.001, .7z.002, ... ke folder yang sama.
+          3. Buka .7z.001 dengan ZArchiver -> Extract -> keluar 1 file .zip (cek MD5 dengan file .md5).
+          4. TWRP -> Install -> pilih .zip itu.
+          5. TWRP -> Wipe -> Format Data -> ketik yes. Reboot System.
+          6. Boot pertama 5-10 menit. JANGAN restart sebelum 3 menit.
+          7. Kalau bootloop: masuk TWRP, salin /data/local/tmp/boot_log.txt, boot_dmesg.txt dan /sys/fs/pstore/console-ramoops-0
           EOF
           gh release create "$TAG" out/* --prerelease --title "One UI 8 vayu – uji #${{ github.run_number }}" --notes-file notes.md

@@ -301,12 +301,8 @@ for p in "${PARTS[@]}"; do
 done
 echo "total $((TOTAL/1024/1024)) MiB / grup $((GRP/1024/1024)) MiB" >> "$REPORT"; echo '```' >> "$REPORT"
 if (( TOTAL > GRP )); then echo "::error::Total partisi melebihi super"; exit 1; fi
-"$LP/lpmake" --metadata-size 65536 --super-name super --metadata-slots 2 \
-  --device "super:$DEV" --group "qti_dynamic_partitions:$GRP" \
-  "${LPARGS[@]}" --sparse --output "$O/super.img"
-for p in "${PARTS[@]}"; do rm -f "$O/$p.img"; done
-simg2simg "$O/super.img" "$O/super_chunk" 1600000000
-rm -f "$O/super.img"
-i=0; for f in $(ls "$O"/super_chunk* | sort -V); do mv "$f" "$O/super_$(printf %02d $i).img"; i=$((i+1)); done
-log "super dipecah menjadi $i bagian"
+UB="$W/base/update-binary"
+[[ -f "$UB" ]] || { echo "::error::update-binary MIUI tidak ada"; exit 1; }
+bash "$ROOT/scripts/oneui/mkzip.sh" "$O" "$GRP" "$UB" "OneUI8_vayu_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)" | tee -a "$REPORT"
+rm -f "$O"/boot.img "$O"/dtbo.img "$O"/vbmeta*.img
 ls -lh "$O" | tee -a "$REPORT"
