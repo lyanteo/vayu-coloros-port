@@ -281,6 +281,9 @@ for p in system product vendor odm; do
   case $p in system|product) mount -o loop,rw "$O/$p.img" "$M/chk_$p";; *) mount -o loop,ro "$O/$p.img" "$M/chk_$p";; esac
 done
 CS="$M/chk_system"; [[ -d "$CS/system/etc" ]] && CS="$CS/system"
+echo '```' >> "$REPORT"
+python3 "$ROOT/scripts/oneui/compat_scan.py" "$CS" "$M/chk_product" "$M/chk_vendor" "$M/chk_odm" "$W" >> "$REPORT" 2>&1 || warn "pemindaian kecocokan gagal"
+echo '```' >> "$REPORT"
 SVER=$(cat "$M/chk_vendor/etc/selinux/plat_sepolicy_vers.txt" 2>/dev/null | tr -d ' \n')
 MAPS=(); for f in "$CS/system_ext/etc/selinux/mapping/$SVER.cil" "$M/chk_product/etc/selinux/mapping/$SVER.cil"; do [[ -f "$f" ]] && MAPS+=("$f"); done
 OTHERS=(); for f in "$CS"/etc/selinux/*.cil "$CS/etc/selinux/mapping/$SVER.cil" "$CS/etc/selinux/mapping/$SVER.compat.cil" \
