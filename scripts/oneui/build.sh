@@ -160,6 +160,12 @@ echo '```' >> "$REPORT"
 grep -ho 'level="[0-9]*"' "$SR"/etc/vintf/compatibility_matrix*.xml 2>/dev/null | sort -u >> "$REPORT" || true
 echo '```' >> "$REPORT"
 
+# security.fbe.* -> vold_prop (tanpa ini init Samsung menunggu ~1 dtk per mkdir /data; temuan proyek oneui-poco-x8-pro)
+PC="$SR/etc/selinux/plat_property_contexts"
+if [[ -f "$PC" ]] && ! grep -q '^security\.fbe\.' "$PC"; then
+  printf 'security.fbe. u:object_r:vold_prop:s0\n' >> "$PC"; log "property security.fbe. → vold_prop"
+fi
+grep -hE '^\s*import ' "$SR"/etc/ueventd.rc "$M"/system/ueventd.rc 2>/dev/null | awk '{print $2}' | sort -u > "$W/ueventd_imports.txt" || true
 umount "$M/system"
 repack_ext4 "$O/system.img"
 
@@ -191,6 +197,13 @@ if [[ -z "$VNDKV" ]]; then
 fi
 DROP_MNT=(); for p in system_ext product; do [[ -f "$O/$p.img" ]] || DROP_MNT+=("$p"); done
 EXTRA_MNT=(); for p in system_ext product; do [[ -f "$O/$p.img" ]] && EXTRA_MNT+=("$p"); done
+while read -r imp; do
+  [[ -z "$imp" ]] && continue
+  case "$imp" in
+    /vendor/*) [[ -e "$M/vendor/${imp#/vendor/}" ]] && log "ueventd import ada: $imp" || warn "ueventd import TIDAK ada di vendor MIUI: $imp (node device bisa tidak dibuat)";;
+    *) log "ueventd import (non-vendor): $imp";;
+  esac
+done < "$W/ueventd_imports.txt"
 for f in "$M"/vendor/etc/fstab.*; do
   [[ -f "$f" ]] || continue
   $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"
@@ -255,6 +268,22 @@ fi
 ( cd "$BW" && magiskboot repack boot.img new-boot.img )
 cp -f "$BW/new-boot.img" "$O/boot.img"
 for f in dtbo vbmeta vbmeta_system; do [[ -f "$B/$f.img" ]] && cp -f "$B/$f.img" "$O/"; done
+
+# ================= 3b. CEK SEPOLICY OFFLINE (tiru init) =================
+echo -e "\n## Cek SELinux (secilc, tiru init)" >> "$REPORT"; echo '```' >> "$REPORT"
+for p in system product vendor odm; do [[ -f "$O/$p.img" ]] && { mkdir -p "$M/chk_$p"; mount -o loop,ro "$O/$p.img" "$M/chk_$p"; }; done
+CS="$M/chk_system"; [[ -d "$CS/system/etc" ]] && CS="$CS/system"
+set +e
+bash "$ROOT/scripts/oneui/sepol_check.sh" "$CS" "$M/chk_product" "$M/chk_vendor" "$M/chk_odm" >> "$REPORT" 2>&1
+SEPOL_RC=$?
+set -e
+for p in system product vendor odm; do mountpoint -q "$M/chk_$p" && umount "$M/chk_$p"; done
+echo '```' >> "$REPORT"
+if [[ "$SEPOL_RC" != 0 ]]; then
+  warn "SELinux GAGAL disusun → pasti bootloop. Build dihentikan supaya tidak membuang kuota."
+  exit 1
+fi
+log "SELinux: policy system One UI + vendor MIUI berhasil disusun ✅"
 
 # ================= 4. SUPER =================
 DEV=9126805504

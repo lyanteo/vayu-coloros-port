@@ -90,3 +90,5 @@ SingleTakeService
 # Google Messages (SMS tetap lewat Samsung Messages)
 Messages
 SpeechServicesByGoogle
+# KnoxGuard bisa memblokir HP non-Samsung ("custom ROM") -> buang
+KnoxGuard*
