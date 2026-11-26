@@ -197,6 +197,10 @@ if [[ -z "$VNDKV" ]]; then
 fi
 DROP_MNT=(); for p in system_ext product; do [[ -f "$O/$p.img" ]] || DROP_MNT+=("$p"); done
 EXTRA_MNT=(); for p in system_ext product; do [[ -f "$O/$p.img" ]] && EXTRA_MNT+=("$p"); done
+if [[ ! -e "$M/vendor/etc/ueventd.rc" && -f "$M/vendor/ueventd.rc" ]]; then
+  cp -a "$M/vendor/ueventd.rc" "$M/vendor/etc/ueventd.rc"
+  log "ueventd: /vendor/ueventd.rc (letak Android 11) disalin ke /vendor/etc/ueventd.rc (dicari Android 16)"
+fi
 while read -r imp; do
   [[ -z "$imp" ]] && continue
   case "$imp" in
@@ -271,13 +275,37 @@ for f in dtbo vbmeta vbmeta_system; do [[ -f "$B/$f.img" ]] && cp -f "$B/$f.img"
 
 # ================= 3b. CEK SEPOLICY OFFLINE (tiru init) =================
 echo -e "\n## Cek SELinux (secilc, tiru init)" >> "$REPORT"; echo '```' >> "$REPORT"
-for p in system product vendor odm; do [[ -f "$O/$p.img" ]] && { mkdir -p "$M/chk_$p"; mount -o loop,ro "$O/$p.img" "$M/chk_$p"; }; done
+for p in system product vendor odm; do
+  [[ -f "$O/$p.img" ]] || continue
+  mkdir -p "$M/chk_$p"
+  case $p in system|product) mount -o loop,rw "$O/$p.img" "$M/chk_$p";; *) mount -o loop,ro "$O/$p.img" "$M/chk_$p";; esac
+done
 CS="$M/chk_system"; [[ -d "$CS/system/etc" ]] && CS="$CS/system"
+SVER=$(cat "$M/chk_vendor/etc/selinux/plat_sepolicy_vers.txt" 2>/dev/null | tr -d ' \n')
+MAPS=(); for f in "$CS/system_ext/etc/selinux/mapping/$SVER.cil" "$M/chk_product/etc/selinux/mapping/$SVER.cil"; do [[ -f "$f" ]] && MAPS+=("$f"); done
+OTHERS=(); for f in "$CS"/etc/selinux/*.cil "$CS/etc/selinux/mapping/$SVER.cil" "$CS/etc/selinux/mapping/$SVER.compat.cil" \
+  "$CS/system_ext/etc/selinux/system_ext_sepolicy.cil" "$M/chk_product/etc/selinux/product_sepolicy.cil" \
+  "$M"/chk_vendor/etc/selinux/*.cil "$M"/chk_odm/etc/selinux/*.cil; do [[ -f "$f" ]] && OTHERS+=("$f"); done
+# mapping system_ext/product Samsung merujuk tipe vendor Samsung -> buang yang tidak dikenal
+if [[ ${#MAPS[@]} -gt 0 ]]; then python3 "$ROOT/scripts/oneui/sepol_fix.py" prefilter "${MAPS[@]}" -- "${OTHERS[@]}" >> "$REPORT" 2>&1 || warn "prefilter mapping gagal"; fi
 set +e
-bash "$ROOT/scripts/oneui/sepol_check.sh" "$CS" "$M/chk_product" "$M/chk_vendor" "$M/chk_odm" >> "$REPORT" 2>&1
-SEPOL_RC=$?
+SEPOL_RC=1
+for try in $(seq 1 40); do
+  bash "$ROOT/scripts/oneui/sepol_check.sh" "$CS" "$M/chk_product" "$M/chk_vendor" "$M/chk_odm" > "$W/sepol_try.log" 2>&1
+  SEPOL_RC=$?
+  [[ "$SEPOL_RC" == 0 ]] && break
+  LOC=$(grep -oE 'at [^ ]+/mapping/[0-9.]+\.cil:[0-9]+' "$W/sepol_try.log" | head -n1 | sed 's/^at //')
+  F="${LOC%:*}"; N="${LOC##*:}"
+  case "$F" in
+    "$CS/system_ext/etc/selinux/mapping/"*|"$M/chk_product/etc/selinux/mapping/"*)
+      python3 "$ROOT/scripts/oneui/sepol_fix.py" dropline "$F" "$N" >> "$REPORT" 2>&1 ;;
+    *) break ;;
+  esac
+done
 set -e
+cat "$W/sepol_try.log" >> "$REPORT"
 for p in system product vendor odm; do mountpoint -q "$M/chk_$p" && umount "$M/chk_$p"; done
+for p in system product; do [[ -f "$O/$p.img" ]] && { e2fsck -fy "$O/$p.img" >/dev/null 2>&1 || true; }; done
 echo '```' >> "$REPORT"
 if [[ "$SEPOL_RC" != 0 ]]; then
   warn "SELinux GAGAL disusun → pasti bootloop. Build dihentikan supaya tidak membuang kuota."
