@@ -95,6 +95,21 @@ def fstab(path, mounts):
     print(f"{path}: baris ditambah untuk {added or 'tidak ada'}")
 
 
+def fstab_drop(path, mounts):
+    lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+    out, dropped = [], []
+    for ln in lines:
+        f = ln.split()
+        if len(f) >= 2 and not ln.lstrip().startswith("#") and f[1] in ["/" + m for m in mounts]:
+            dropped.append(f[1])
+            continue
+        out.append(ln)
+    if dropped:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(out) + "\n")
+    print(f"{path}: baris dibuang untuk {dropped or 'tidak ada'}")
+
+
 def group(path):
     for ln in open(path, encoding="utf-8", errors="replace"):
         f = ln.split()
@@ -107,6 +122,17 @@ def group(path):
 def debloat(root, listfile):
     pats = [p.strip() for p in open(listfile, encoding="utf-8") if p.strip() and not p.startswith("#")]
     removed = 0
+    # pola berisi "/" = path relatif terhadap root (folder/file utuh)
+    import glob
+    for p in [x for x in pats if "/" in x]:
+        for t in glob.glob(os.path.join(root, p)):
+            if os.path.isdir(t) and not os.path.islink(t):
+                shutil.rmtree(t, ignore_errors=True)
+            else:
+                os.remove(t)
+            print(f"  - {os.path.relpath(t, root)}")
+            removed += 1
+    pats = [x for x in pats if "/" not in x]
     for base in ("app", "priv-app"):
         d = os.path.join(root, base)
         if not os.path.isdir(d):
@@ -122,4 +148,4 @@ def debloat(root, listfile):
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     {"props": lambda: props(*args), "fstab": lambda: fstab(args[0], args[1:]),
-     "group": lambda: group(*args), "debloat": lambda: debloat(*args)}[cmd]()
+     "group": lambda: group(*args), "fstab-drop": lambda: fstab_drop(args[0], args[1:]), "debloat": lambda: debloat(*args)}[cmd]()

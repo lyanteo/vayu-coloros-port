@@ -81,6 +81,8 @@ echo '```' >> "$REPORT"
 
 $PY props "$SR/build.prop" "$DEBUG" | tee -a "$REPORT"
 echo -e "\n## Debloat" >> "$REPORT"; echo '```' >> "$REPORT"
+echo "### 40 folder aplikasi terbesar (sebelum debloat)" >> "$REPORT"
+du -sm "$SR"/app/* "$SR"/priv-app/* "$SR"/hidden/* "$SR"/preload/* 2>/dev/null | sort -rn | head -40 | sed "s|$SR/||" >> "$REPORT" || true
 $PY debloat "$SR" "$ROOT/scripts/oneui/debloat.txt" | tee -a "$REPORT"
 echo '```' >> "$REPORT"
 
@@ -143,6 +145,12 @@ shrink_ext4 "$O/system.img"
 for p in system_ext product; do
   [[ " ${SAM_PARTS[*]} " == *" $p "* ]] || continue
   make_rw_ext4 "$S_IMG/$p.img" "$O/$p.img" 0
+  mkdir -p "$M/$p"; mount -o loop,rw "$O/$p.img" "$M/$p"
+  echo -e "\n## Debloat $p" >> "$REPORT"; echo '```' >> "$REPORT"
+  du -sm "$M/$p"/app/* "$M/$p"/priv-app/* 2>/dev/null | sort -rn | head -25 | sed "s|$M/$p/||" >> "$REPORT" || true
+  $PY debloat "$M/$p" "$ROOT/scripts/oneui/debloat.txt" | tee -a "$REPORT"
+  echo '```' >> "$REPORT"
+  umount "$M/$p"
   shrink_ext4 "$O/$p.img"
 done
 
@@ -154,10 +162,18 @@ e2fsck -fy -E unshare_blocks "$O/vendor.img" >/dev/null 2>&1 || true
 tune2fs -O ^read-only "$O/vendor.img" >/dev/null 2>&1 || true
 mkdir -p "$M/vendor"; mount -o loop,rw "$O/vendor.img" "$M/vendor"
 TL=$(grep -ho 'target-level="[^"]*"' "$M"/vendor/etc/vintf/manifest.xml 2>/dev/null | head -n1 || true)
-log "vendor MIUI: $TL, ro.vndk.version=$(grep -h '^ro.vndk.version=' "$M"/vendor/build.prop | cut -d= -f2 || true)"
+VNDKV=$(grep -rhs '^ro.vndk.version=' "$M/vendor" --include='*.prop' | head -n1 | cut -d= -f2 || true)
+log "vendor MIUI: $TL, ro.vndk.version=${VNDKV:-(tidak ada)}"
+if [[ -z "$VNDKV" ]]; then
+  printf '\n# port One UI: vendor Android 11 = VNDK 30\nro.vndk.version=30\n' >> "$M/vendor/build.prop"
+  log "ro.vndk.version=30 ditambahkan ke vendor/build.prop"
+fi
+DROP_MNT=(); for p in system_ext product; do [[ -f "$O/$p.img" ]] || DROP_MNT+=("$p"); done
 EXTRA_MNT=(); for p in system_ext product; do [[ -f "$O/$p.img" ]] && EXTRA_MNT+=("$p"); done
 for f in "$M"/vendor/etc/fstab.*; do
-  [[ -f "$f" ]] && $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"
+  [[ -f "$f" ]] || continue
+  $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"
+  if [[ ${#DROP_MNT[@]} -gt 0 ]]; then $PY fstab-drop "$f" "${DROP_MNT[@]}" | tee -a "$REPORT"; fi
 done
 if [[ "$DEBUG" == "1" ]]; then
   VL=$(label_of "$M/vendor/build.prop"); VL="${VL:-u:object_r:vendor_file:s0}"
@@ -203,7 +219,10 @@ cp -f "$B/boot.img" "$BW/boot.img"
 ( cd "$BW" && magiskboot unpack -h boot.img ) || true
 if [[ -s "$BW/ramdisk.cpio" ]]; then
   (cd "$BW/rd" && cpio -idm --quiet < "$BW/ramdisk.cpio")
-  while IFS= read -r f; do $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"; done < <(find "$BW/rd" -name 'fstab.*' -type f)
+  while IFS= read -r f; do
+    $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"
+    if [[ ${#DROP_MNT[@]} -gt 0 ]]; then $PY fstab-drop "$f" "${DROP_MNT[@]}" | tee -a "$REPORT"; fi
+  done < <(find "$BW/rd" -name 'fstab.*' -type f)
   (cd "$BW/rd" && find . | LC_ALL=C sort | cpio -o -H newc -R root:root --quiet > "$BW/ramdisk.cpio")
 fi
 if [[ "$DEBUG" == "1" && -f "$BW/header" ]]; then

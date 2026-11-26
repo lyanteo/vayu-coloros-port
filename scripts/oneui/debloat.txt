@@ -37,3 +37,46 @@ SamsungMembers*
 SamsungTV*
 SamsungPassAutofill*
 SamsungPass
+# --- tahap 2: supaya muat di super vayu (8,5 GB) ---
+# kamera Samsung tidak jalan tanpa HAL Samsung -> pakai GCam
+SamsungCamera*
+CameraExtensions*
+SamsungTTSVoice_*
+SBrowser*
+SecVideoEditor*
+VideoEditor*
+PhotoEditor*
+SamsungHealth*
+SHealth*
+SmartThings*
+SmartThingsKit*
+GalaxyWearable*
+Upday*
+Spotify*
+StickerCenter*
+StickerFaceAR*
+ARCore*
+LinkToWindows*
+MicrosoftLinkToWindows*
+YourPhone*
+SamsungCloud*
+SamsungCalendar*
+SamsungNotes*
+SamsungMusic*
+# folder aplikasi pra-pasang / tersembunyi (bisa dipasang ulang dari Store)
+hidden/*
+preload/*
+# Google (bisa dipasang ulang dari Play Store)
+Chrome*
+TrichromeLibrary*
+YouTube*
+YTMusic*
+Maps
+Gmail2
+Photos
+Duo
+Meet
+Drive
+Videos
+Velvet
+WebViewGoogle*
