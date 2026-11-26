@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# Rakit One UI 8 (Galaxy S21 FE) di atas vendor/odm/boot MIUI 12.5 Android 11 MURNI (vayu).
+# Butuh: work/base (unpack.sh ROM MIUI, SKIP_EXTRACT=1) dan work/sam (sam_unpack.sh).
+# Pakai: sudo -E bash scripts/oneui/build.sh   (DEBUG=1 untuk mode debug)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+W="$ROOT/work"; B="$W/base/img"; S_IMG="$W/sam/img"; O="$ROOT/out"; M="$W/mnt"
+LP="$ROOT/tools/bin"; PY="python3 $ROOT/scripts/oneui/patch.py"
+DEBUG="${DEBUG:-1}"
+REPORT="$ROOT/laporan-oneui.md"
+mkdir -p "$O" "$M"
+: > "$REPORT"
+log()  { echo "== $*"; echo "- $*" >> "$REPORT"; }
+warn() { echo "::warning::$*"; echo "- ⚠️ $*" >> "$REPORT"; }
+
+to_raw() { if file "$1" | grep -qi sparse; then simg2img "$1" "$1.raw" && mv -f "$1.raw" "$1"; fi; }
+fstype() {
+  if [[ "$(od -An -tx1 -j1024 -N4 "$1" | tr -d ' \n')" == "e2e1f5e0" ]]; then echo erofs
+  elif [[ "$(od -An -tx1 -j1080 -N2 "$1" | tr -d ' \n')" == "53ef" ]]; then echo ext4
+  else echo unknown; fi
+}
+# jadikan image ext4 yang bisa ditulis, dengan ruang tambahan <MB>
+make_rw_ext4() { # <src.img> <dst.img> <tambahan_MB>
+  local src="$1" dst="$2" add="$3" t
+  to_raw "$src"; t=$(fstype "$src")
+  if [[ "$t" == ext4 ]]; then
+    mv -f "$src" "$dst"
+    e2fsck -fy "$dst" >/dev/null 2>&1 || true
+    truncate -s $(( $(stat -c %s "$dst") + (add+256)*1024*1024 )) "$dst"
+    resize2fs "$dst" >/dev/null 2>&1 || true
+    e2fsck -fy -E unshare_blocks "$dst" >/dev/null 2>&1 || true
+    tune2fs -O ^read-only "$dst" >/dev/null 2>&1 || true
+  elif [[ "$t" == erofs ]]; then
+    local mnt="$M/ro_$(basename "$dst" .img)"; mkdir -p "$mnt" "$M/rw_tmp"
+    mount -t erofs -o loop,ro "$src" "$mnt"
+    local used; used=$(du -sxb "$mnt" | cut -f1)
+    truncate -s $(( used * 115 / 100 + add*1024*1024 + 64*1024*1024 )) "$dst"
+    mkfs.ext4 -q -O ^has_journal,^metadata_csum -b 4096 -m 0 -L "$(basename "$dst" .img)" "$dst"
+    mount -o loop,rw "$dst" "$M/rw_tmp"
+    cp -a "$mnt/." "$M/rw_tmp/"
+    umount "$M/rw_tmp"; umount "$mnt"; rm -f "$src"
+    log "$(basename "$dst"): erofs dikonversi ke ext4"
+  else
+    echo "::error::format $(basename "$src") tidak dikenal"; exit 1
+  fi
+}
+shrink_ext4() {
+  e2fsck -fy "$1" >/dev/null 2>&1 || true
+  resize2fs -M "$1" >/dev/null 2>&1 || true
+  e2fsck -fy "$1" >/dev/null 2>&1 || true
+  local sz; sz=$(stat -c %s "$1"); truncate -s $(( (sz + 4095) / 4096 * 4096 )) "$1"
+}
+label_of() { getfattr -n security.selinux --only-values "$1" 2>/dev/null | tr -d '\0' || true; }
+
+{
+  echo "# Laporan rakit One UI 8 → vayu"
+  echo
+  echo "- Sumber: Galaxy S21 FE ($(cat "$W/sam/build_id.txt" 2>/dev/null || echo '?'))"
+  echo "- Base: MIUI V12.5.9.0.RJUMIXM (Android 11) murni"
+  echo "- Mode debug: $DEBUG"
+} >> "$REPORT"
+
+# ================= 1. SYSTEM One UI =================
+SAM_PARTS=()
+for p in system system_ext product; do
+  [[ -f "$S_IMG/$p.img" ]] && SAM_PARTS+=("$p")
+done
+[[ " ${SAM_PARTS[*]} " == *" system "* ]] || { echo "::error::system.img Samsung tidak ada"; exit 1; }
+log "partisi dari Samsung: ${SAM_PARTS[*]}"
+
+make_rw_ext4 "$S_IMG/system.img" "$O/system.img" 400
+mkdir -p "$M/system"; mount -o loop,rw "$O/system.img" "$M/system"
+SR="$M/system"; [[ -d "$M/system/system/etc" ]] && SR="$M/system/system"
+SYSLABEL=$(label_of "$SR/build.prop"); SYSLABEL="${SYSLABEL:-u:object_r:system_file:s0}"
+
+echo -e "\n## Versi sumber" >> "$REPORT"
+echo '```' >> "$REPORT"
+grep -E '^ro\.(system\.)?build\.(version\.(release|sdk|security_patch|oneui)|display\.id)=' "$SR/build.prop" >> "$REPORT" || true
+echo '```' >> "$REPORT"
+
+$PY props "$SR/build.prop" "$DEBUG" | tee -a "$REPORT"
+echo -e "\n## Debloat" >> "$REPORT"; echo '```' >> "$REPORT"
+$PY debloat "$SR" "$ROOT/scripts/oneui/debloat.txt" | tee -a "$REPORT"
+echo '```' >> "$REPORT"
+
+# ---- VNDK v30 (vendor Android 11 butuh ini, Android 15+ sudah tidak membawanya) ----
+echo -e "\n## Cek kompatibilitas vendor Android 11" >> "$REPORT"
+if ls "$SR"/apex/com.android.vndk.v30* "$SR"/system_ext/apex/com.android.vndk.v30* >/dev/null 2>&1; then
+  log "VNDK v30 sudah ada di system Samsung"
+else
+  mkdir -p "$M/miui_sys"; to_raw "$B/system.img"
+  mount -o loop,ro "$B/system.img" "$M/miui_sys" 2>/dev/null || mount -t erofs -o loop,ro "$B/system.img" "$M/miui_sys"
+  MR="$M/miui_sys"; [[ -d "$MR/system/apex" ]] && MR="$MR/system"
+  V=$(ls -d "$MR"/apex/com.android.vndk.* 2>/dev/null | head -n1 || true)
+  if [[ -z "$V" ]]; then
+    warn "VNDK apex tidak ditemukan di system MIUI — kemungkinan besar BOOTLOOP (library vendor tidak termuat)"
+  elif [[ -f "$V" ]]; then
+    cp -f "$V" "$SR/apex/com.android.vndk.v30.apex"
+    setfattr -n security.selinux -v "$SYSLABEL" "$SR/apex/com.android.vndk.v30.apex" || true
+    NAME=$(unzip -p "$V" apex_manifest.pb 2>/dev/null | strings | grep -m1 'com.android.vndk' || echo '?')
+    log "VNDK dari MIUI disalin: $(basename "$V") → com.android.vndk.v30.apex (nama di manifest: $NAME)"
+  else
+    cp -a "$V" "$SR/apex/com.android.vndk.v30"
+    warn "VNDK MIUI berbentuk folder (flattened) — disalin sebagai folder, belum tentu dimuat apexd"
+  fi
+  umount "$M/miui_sys"
+fi
+rm -f "$B/system.img" "$B/product.img" "$B/system_ext.img"
+
+# ---- SELinux mapping 30.0 ----
+MAPD="$SR/etc/selinux/mapping"
+if [[ -f "$MAPD/30.0.cil" ]]; then
+  log "SELinux mapping 30.0 sudah ada"
+else
+  ok=0
+  for br in android16-release main; do
+    base="https://android.googlesource.com/platform/system/sepolicy/+/refs/heads/$br/private/compat/30.0"
+    if curl -fsSL "$base/30.0.cil?format=TEXT" | base64 -d > /tmp/30.0.cil 2>/dev/null && [[ -s /tmp/30.0.cil ]]; then
+      curl -fsSL "$base/30.0.compat.cil?format=TEXT" | base64 -d > /tmp/30.0.compat.cil || true
+      curl -fsSL "$base/30.0.ignore.cil?format=TEXT" | base64 -d > /tmp/30.0.ignore.cil || true
+      ML=$(label_of "$(ls "$MAPD"/*.cil 2>/dev/null | head -n1 || true)"); ML="${ML:-$SYSLABEL}"
+      for f in 30.0.cil 30.0.compat.cil 30.0.ignore.cil; do
+        [[ -s /tmp/$f ]] || continue
+        cp /tmp/$f "$MAPD/$f"; chmod 644 "$MAPD/$f"; setfattr -n security.selinux -v "$ML" "$MAPD/$f" || true
+      done
+      ok=1; log "SELinux mapping 30.0 diambil dari AOSP ($br)"; break
+    fi
+  done
+  [[ "$ok" == 1 ]] || warn "SELinux mapping 30.0 TIDAK ada — init kemungkinan gagal menyusun sepolicy (bootloop)"
+fi
+echo '```' >> "$REPORT"; ls "$MAPD" >> "$REPORT" 2>&1 || true; echo '```' >> "$REPORT"
+
+# ---- VINTF: level FCM yang didukung framework ----
+echo "Level FCM framework One UI:" >> "$REPORT"
+echo '```' >> "$REPORT"
+grep -ho 'level="[0-9]*"' "$SR"/etc/vintf/compatibility_matrix*.xml 2>/dev/null | sort -u >> "$REPORT" || true
+echo '```' >> "$REPORT"
+
+umount "$M/system"
+shrink_ext4 "$O/system.img"
+
+for p in system_ext product; do
+  [[ " ${SAM_PARTS[*]} " == *" $p "* ]] || continue
+  make_rw_ext4 "$S_IMG/$p.img" "$O/$p.img" 0
+  shrink_ext4 "$O/$p.img"
+done
+
+# ================= 2. VENDOR MIUI (murni, hanya fstab + debug) =================
+to_raw "$B/vendor.img"; mv -f "$B/vendor.img" "$O/vendor.img"
+e2fsck -fy "$O/vendor.img" >/dev/null 2>&1 || true
+truncate -s $(( $(stat -c %s "$O/vendor.img") + 256*1024*1024 )) "$O/vendor.img"; resize2fs "$O/vendor.img" >/dev/null 2>&1 || true
+e2fsck -fy -E unshare_blocks "$O/vendor.img" >/dev/null 2>&1 || true
+tune2fs -O ^read-only "$O/vendor.img" >/dev/null 2>&1 || true
+mkdir -p "$M/vendor"; mount -o loop,rw "$O/vendor.img" "$M/vendor"
+TL=$(grep -ho 'target-level="[^"]*"' "$M"/vendor/etc/vintf/manifest.xml 2>/dev/null | head -n1 || true)
+log "vendor MIUI: $TL, ro.vndk.version=$(grep -h '^ro.vndk.version=' "$M"/vendor/build.prop | cut -d= -f2 || true)"
+EXTRA_MNT=(); for p in system_ext product; do [[ -f "$O/$p.img" ]] && EXTRA_MNT+=("$p"); done
+for f in "$M"/vendor/etc/fstab.*; do
+  [[ -f "$f" ]] && $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"
+done
+if [[ "$DEBUG" == "1" ]]; then
+  VL=$(label_of "$M/vendor/build.prop"); VL="${VL:-u:object_r:vendor_file:s0}"
+  cat >> "$M/vendor/build.prop" <<'EOF'
+
+# --- mode debug port One UI (hapus untuk rilis) ---
+ro.adb.secure=0
+persist.sys.usb.config=mtp,adb
+EOF
+  CL=$(label_of "$(ls "$M"/vendor/etc/init/*.rc 2>/dev/null | head -n1 || true)"); CL="${CL:-u:object_r:vendor_configs_file:s0}"
+  cat > "$M/vendor/etc/init/vayu_bootlog.rc" <<'EOF'
+# Simpan log boot ke /data/local/tmp (mode debug port One UI)
+on post-fs-data
+    mkdir /data/local/tmp 0771 shell shell
+    start vayu_bootlog
+    start vayu_dmesg
+
+service vayu_bootlog /system/bin/logcat -b all -v threadtime -f /data/local/tmp/boot_log.txt -r 8192 -n 4
+    user root
+    group root log
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+service vayu_dmesg /system/bin/sh -c "dmesg -w > /data/local/tmp/boot_dmesg.txt"
+    user root
+    group root
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+EOF
+  setfattr -n security.selinux -v "$CL" "$M/vendor/etc/init/vayu_bootlog.rc" || true
+  log "mode debug: adb tanpa izin + log boot ke /data/local/tmp"
+fi
+umount "$M/vendor"; shrink_ext4 "$O/vendor.img"
+
+PARTS=(system "${EXTRA_MNT[@]}" vendor)
+if [[ -f "$B/odm.img" ]]; then to_raw "$B/odm.img"; mv -f "$B/odm.img" "$O/odm.img"; PARTS+=(odm); fi
+
+# ================= 3. BOOT MIUI (fstab ramdisk + permissive) =================
+BW="$W/boot"; rm -rf "$BW"; mkdir -p "$BW/rd"
+cp -f "$B/boot.img" "$BW/boot.img"
+( cd "$BW" && magiskboot unpack -h boot.img ) || true
+if [[ -s "$BW/ramdisk.cpio" ]]; then
+  (cd "$BW/rd" && cpio -idm --quiet < "$BW/ramdisk.cpio")
+  while IFS= read -r f; do $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"; done < <(find "$BW/rd" -name 'fstab.*' -type f)
+  (cd "$BW/rd" && find . | LC_ALL=C sort | cpio -o -H newc -R root:root --quiet > "$BW/ramdisk.cpio")
+fi
+if [[ "$DEBUG" == "1" && -f "$BW/header" ]]; then
+  if grep -q '^cmdline=' "$BW/header"; then
+    grep -q 'androidboot.selinux=' "$BW/header" || sed -i 's/^cmdline=\(.*\)$/cmdline=\1 androidboot.selinux=permissive/' "$BW/header"
+  else echo "cmdline=androidboot.selinux=permissive" >> "$BW/header"; fi
+  log "boot: SELinux permissive (debug)"
+fi
+( cd "$BW" && magiskboot repack boot.img new-boot.img )
+cp -f "$BW/new-boot.img" "$O/boot.img"
+for f in dtbo vbmeta vbmeta_system; do [[ -f "$B/$f.img" ]] && cp -f "$B/$f.img" "$O/"; done
+
+# ================= 4. SUPER =================
+DEV=9126805504
+OPL=$(ls "$W"/base/meta/*dynamic_partitions_op_list 2>/dev/null | head -n1 || true)
+GRP=""; [[ -n "$OPL" ]] && GRP=$($PY group "$OPL")
+GRP="${GRP:-9122611200}"
+TOTAL=0; LPARGS=()
+echo -e "\n## Ukuran" >> "$REPORT"; echo '```' >> "$REPORT"
+for p in "${PARTS[@]}"; do
+  s=$(stat -c %s "$O/$p.img"); TOTAL=$((TOTAL + s))
+  printf '%-12s %6d MiB\n' "$p" $((s/1024/1024)) >> "$REPORT"
+  LPARGS+=(--partition "$p:readonly:$s:qti_dynamic_partitions" --image "$p=$O/$p.img")
+done
+echo "total $((TOTAL/1024/1024)) MiB / grup $((GRP/1024/1024)) MiB" >> "$REPORT"; echo '```' >> "$REPORT"
+if (( TOTAL > GRP )); then echo "::error::Total partisi melebihi super"; exit 1; fi
+"$LP/lpmake" --metadata-size 65536 --super-name super --metadata-slots 2 \
+  --device "super:$DEV" --group "qti_dynamic_partitions:$GRP" \
+  "${LPARGS[@]}" --sparse --output "$O/super.img"
+for p in "${PARTS[@]}"; do rm -f "$O/$p.img"; done
+simg2simg "$O/super.img" "$O/super_chunk" 1600000000
+rm -f "$O/super.img"
+i=0; for f in $(ls "$O"/super_chunk* | sort -V); do mv "$f" "$O/super_$(printf %02d $i).img"; i=$((i+1)); done
+log "super dipecah menjadi $i bagian"
+ls -lh "$O" | tee -a "$REPORT"

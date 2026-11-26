@@ -1,0 +1,148 @@
+name: 3 - Rakit One UI 8 untuk vayu
+
+on:
+  push:
+    branches: [oneui-port]
+    paths: ["scripts/oneui/**", ".github/workflows/3-oneui.yml"]
+  workflow_dispatch:
+    inputs:
+      sam_url:
+        description: "Link firmware Samsung (zip). Kosongkan = unduh otomatis dari server Samsung"
+        default: ""
+      sam_model:
+        description: "Model Samsung sumber"
+        default: "SM-G990B"
+      sam_region:
+        description: "CSC/region"
+        default: "EUX"
+      base_url:
+        description: "ROM MIUI vayu Android 11 (recovery zip, murni)"
+        default: "https://bigota.d.miui.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip"
+      debug:
+        description: "Mode debug (adb tanpa izin, SELinux permissive, log boot)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  SAM_URL: ${{ inputs.sam_url || '' }}
+  SAM_MODEL: ${{ inputs.sam_model || 'SM-G990B' }}
+  SAM_REGION: ${{ inputs.sam_region || 'EUX' }}
+  BASE_URL: ${{ inputs.base_url || 'https://bigota.d.miui.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip' }}
+  BASE_MIRROR: https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip
+  BASE_MD5: bddf74b11ebbfdf69c26e6b2764d07be
+  DEBUG: ${{ (github.event_name == 'push' || inputs.debug) && '1' || '0' }}
+
+jobs:
+  rakit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kosongkan disk runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules /opt/microsoft /opt/google || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          sudo swapoff -a && sudo rm -f /mnt/swapfile /swapfile || true
+          df -h / /mnt
+
+      - name: Pasang alat
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq erofs-utils android-sdk-libsparse-utils lz4 zstd brotli e2fsprogs attr cpio file unzip python3 aria2 binutils >/dev/null
+          mkdir -p ~/tools
+          curl -fsSL -o ~/tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
+          curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
+          chmod +x tools/bin/* scripts/*.sh scripts/oneui/*.sh
+          MURL=$(curl -fsSL https://api.github.com/repos/topjohnwu/Magisk/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.apk')][0])")
+          curl -fsSL -o /tmp/magisk.apk "$MURL"
+          unzip -p /tmp/magisk.apk lib/x86_64/libmagiskboot.so > /tmp/magiskboot
+          sudo install -m 755 /tmp/magiskboot /usr/local/bin/magiskboot
+          # pengunduh firmware Samsung (protokol FUS terbaru)
+          curl -fsSL https://api.github.com/repos/topjohnwu/samloader-rs/releases/latest > /tmp/sl.json
+          python3 - <<'EOF'
+          import json
+          a = json.load(open('/tmp/sl.json'))['assets']
+          print("\n".join(x['name'] for x in a))
+          u = [x['browser_download_url'] for x in a if 'linux' in x['name'].lower() and ('x86_64' in x['name'] or 'amd64' in x['name'])]
+          open('/tmp/sl_url', 'w').write(u[0] if u else '')
+          EOF
+          SLU=$(cat /tmp/sl_url)
+          if [ -n "$SLU" ]; then
+            curl -fsSL -o /tmp/sl.bin "$SLU"
+            case "$SLU" in
+              *.tar.gz|*.tgz) mkdir -p /tmp/slx && tar -xzf /tmp/sl.bin -C /tmp/slx && sudo install -m 755 "$(find /tmp/slx -type f -name 'samloader*' | head -n1)" /usr/local/bin/samloader ;;
+              *.zip) mkdir -p /tmp/slx && unzip -q /tmp/sl.bin -d /tmp/slx && sudo install -m 755 "$(find /tmp/slx -type f -name 'samloader*' | head -n1)" /usr/local/bin/samloader ;;
+              *) sudo install -m 755 /tmp/sl.bin /usr/local/bin/samloader ;;
+            esac
+          else
+            cargo install samloader --root /tmp/cargo && sudo install -m 755 /tmp/cargo/bin/samloader /usr/local/bin/samloader
+          fi
+          samloader --version || true
+
+      - name: Unduh & bongkar MIUI 12.5 Android 11 (base murni)
+        run: |
+          mkdir -p dl
+          aria2c -q -x 8 -s 8 --max-tries=5 -o base.zip -d dl "$BASE_URL" || aria2c -q -x 8 -s 8 --max-tries=5 -o base.zip -d dl "$BASE_MIRROR"
+          echo "$BASE_MD5  dl/base.zip" | md5sum -c -
+          SKIP_EXTRACT=1 bash scripts/unpack.sh dl/base.zip work/base
+          rm -rf work/base/zip
+          ls -lh work/base/img; ls work/base/meta || true
+          df -h /
+
+      - name: Unduh & bongkar firmware Samsung (One UI 8)
+        run: |
+          mkdir -p dl/sam
+          if [ -n "$SAM_URL" ]; then
+            bash scripts/dl.sh "$SAM_URL" dl/sam/fw.zip
+          else
+            samloader -m "$SAM_MODEL" -r "$SAM_REGION" check | tee dl/sam/versi.txt
+            (cd dl/sam && samloader -m "$SAM_MODEL" -r "$SAM_REGION" download)
+            ls -lh dl/sam
+            mv "$(ls -S dl/sam/*.zip | head -n1)" dl/sam/fw.zip
+          fi
+          bash scripts/oneui/sam_unpack.sh dl/sam/fw.zip work/sam
+          df -h /
+
+      - name: Rakit
+        run: |
+          sudo -E env DEBUG=$DEBUG PATH="$PATH" bash scripts/oneui/build.sh
+          sudo chown -R "$USER" out work laporan-oneui.md || true
+          cp flash/* out/
+          cat laporan-oneui.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Simpan laporan ke branch 'laporan-oneui'
+        if: always()
+        run: |
+          mkdir -p /tmp/lap
+          cp laporan-oneui.md /tmp/lap/ 2>/dev/null || echo "Rakit gagal sebelum laporan dibuat." > /tmp/lap/laporan-oneui.md
+          for f in work/sam/zip_list.txt work/sam/ap_list.txt work/sam/super_info.txt work/sam/img_list.txt work/base/img_list.txt dl/sam/versi.txt; do
+            [ -f "$f" ] && cp "$f" "/tmp/lap/$(echo "$f" | tr '/' '_')"
+          done
+          echo "run ${{ github.run_number }} — status: ${{ job.status }} — $(date -u)" > /tmp/lap/STATUS.txt
+          df -h / >> /tmp/lap/STATUS.txt
+          cd /tmp/lap
+          git init -q -b laporan-oneui
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Laporan One UI run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" laporan-oneui
+
+      - name: Terbitkan sebagai Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="oneui-${{ github.run_number }}"
+          cat > notes.md <<EOF
+          One UI 8 (Galaxy S21 FE) di atas vendor/odm/boot MIUI 12.5 Android 11 murni. Debug: $DEBUG
+
+          **Uji coba pertama. Kemungkinan besar bootloop.** Backup persist/EFS/modem dulu.
+          1. Unduh SEMUA file ke satu folder di PC (bersama fastboot).
+          2. HP ke mode fastboot (Power + Volume Bawah), sambungkan USB.
+          3. Windows: flash_windows.bat  •  Linux/Mac: flash_linux.sh
+          4. Kalau bootloop: masuk TWRP, ambil /data/local/tmp/boot_log*.txt, /data/local/tmp/boot_dmesg.txt dan /sys/fs/pstore/console-ramoops-0
+          EOF
+          gh release create "$TAG" out/* --prerelease --title "One UI 8 vayu – uji #${{ github.run_number }}" --notes-file notes.md
