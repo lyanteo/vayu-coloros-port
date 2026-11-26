@@ -240,6 +240,8 @@ DEV=9126805504
 OPL=$(ls "$W"/base/meta/*dynamic_partitions_op_list 2>/dev/null | head -n1 || true)
 GRP=""; [[ -n "$OPL" ]] && GRP=$($PY group "$OPL")
 GRP="${GRP:-9122611200}"
+# grup harus lebih kecil dari super (ruang metadata)
+(( GRP > DEV - 4*1024*1024 )) && GRP=$(( DEV - 4*1024*1024 ))
 TOTAL=0; LPARGS=()
 echo -e "\n## Ukuran" >> "$REPORT"; echo '```' >> "$REPORT"
 for p in "${PARTS[@]}"; do

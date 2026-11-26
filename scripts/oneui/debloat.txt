@@ -68,7 +68,6 @@ hidden/*
 preload/*
 # Google (bisa dipasang ulang dari Play Store)
 Chrome*
-TrichromeLibrary*
 YouTube*
 YTMusic*
 Maps
@@ -79,4 +78,15 @@ Meet
 Drive
 Videos
 Velvet
-WebViewGoogle*
+# --- tahap 3 (dari laporan run #5) ---
+OCRDataProvider
+SamsungSmartSuggestions
+PhotoRemasterService
+TalkbackSE
+SamsungIntelliVoiceServices
+DressRoom
+SmartReminder
+SingleTakeService
+# Google Messages (SMS tetap lewat Samsung Messages)
+Messages
+SpeechServicesByGoogle
