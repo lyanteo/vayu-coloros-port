@@ -205,8 +205,8 @@ jobs:
           **Uji coba. Bisa bootloop.** Untuk TWRP, tanpa PC.
 
           1. Di TWRP: backup persist, modem, EFS + ROM sekarang (simpan di microSD/OTG kalau ada).
-          SUDAH flash oneui-12 dan bootloop di logo POCO? Cukup unduh *_patch1_bpf_log.zip (kecil), TWRP -> Install -> zip itu -> Reboot System. Tidak perlu Format Data.
-          Log boot tersimpan di /cache/oneui_log/ (buka lewat TWRP > File Manager).
+          SUDAH flash super oneui-12? Cukup unduh *_patch2_logawal.zip (sudah termasuk patch 1), TWRP -> Install -> zip itu -> Reboot System. Tidak perlu Format Data.
+          Kalau gagal boot: masuk TWRP, Install ambil_log_oneui_vayu.zip -> log tersalin ke /sdcard/oneui_log/. Kirim folder itu.
 
           Cara pasang lengkap (tanpa PC, TWRP + ZArchiver):
           1. Unduh SEMUA *_super.7z.001, *_super.7z.002 dan *_flasher_superimg.zip ke SATU folder (sebaiknya microSD).

@@ -272,10 +272,44 @@ service vayu_bootlog /system/bin/sh /vendor/bin/vayu_bootlog.sh
     disabled
     oneshot
 EOF
+  cat > "$M/vendor/bin/vayu_rawlog.sh" <<'EOF'
+#!/system/bin/sh
+# Log SANGAT awal (sejak tahap init): ditulis langsung ke blok partisi cache mulai offset 32 MiB,
+# tidak perlu /cache ter-mount. Dibaca lagi oleh zip "ambil_log" di TWRP. Berhenti setelah 120 detik.
+B=/dev/block/bootdevice/by-name/cache
+i=0
+while [ $i -lt 120 ]; do
+  {
+    echo "=== VAYU-RAWLOG uptime=$(cat /proc/uptime) putaran=$i ==="
+    echo "--- getprop (init.svc.*, ro.boot.*, sys.*) ---"
+    getprop | grep -E 'init\.svc\.|ro\.boot\.|sys\.|bpf|apexd|vold' 2>/dev/null
+    echo "--- dmesg ---"; dmesg 2>&1
+    echo "--- logcat ---"; logcat -d -b all -v threadtime -t 4000 2>/dev/null
+    echo "=== VAYU-RAWLOG-END ==="
+  } > /dev/.vayu_raw 2>&1
+  dd if=/dev/.vayu_raw of=$B bs=1048576 seek=32 count=12 conv=notrunc,fsync 2>/dev/null
+  i=$((i+1)); sleep 1
+done
+EOF
+  chmod 755 "$M/vendor/bin/vayu_rawlog.sh"; chown 0:2000 "$M/vendor/bin/vayu_rawlog.sh"
+  setfattr -n security.selinux -v "$BL" "$M/vendor/bin/vayu_rawlog.sh" || true
+  cat >> "$M/vendor/etc/init/vayu_bootlog.rc" <<'EOF'
+
+# Log sangat awal ke blok mentah partisi cache (sebelum partisi di-mount)
+on init
+    start vayu_rawlog
+
+service vayu_rawlog /system/bin/sh /vendor/bin/vayu_rawlog.sh
+    user root
+    group root log system
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+EOF
   setfattr -n security.selinux -v "$CL" "$M/vendor/etc/init/vayu_bootlog.rc" || true
-  printf '%s\n' bin/vayu_bootlog.sh etc/init/vayu_bootlog.rc > "$PW/vendor.changed"
+  printf '%s\n' bin/vayu_bootlog.sh bin/vayu_rawlog.sh etc/init/vayu_bootlog.rc > "$PW/vendor.changed"
   bash "$ROOT/scripts/oneui/mkpatch.sh" stage "$PW" vendor "$M/vendor" | tee -a "$REPORT"
-  log "mode debug: adb tanpa izin + log boot ke /cache/oneui_log (tiap 2 detik)"
+  log "mode debug: adb tanpa izin + log boot ke /cache/oneui_log (tiap 2 detik) + log awal ke blok cache (offset 32 MiB)"
 fi
 umount "$M/vendor"; repack_ext4 "$O/vendor.img"
 
@@ -298,10 +332,14 @@ if [[ "$DEBUG" == "1" && -f "$BW/header" ]]; then
   if grep -q '^cmdline=' "$BW/header"; then
     grep -q 'androidboot.selinux=' "$BW/header" || sed -i 's/^cmdline=\(.*\)$/cmdline=\1 androidboot.selinux=permissive/' "$BW/header"
   else echo "cmdline=androidboot.selinux=permissive" >> "$BW/header"; fi
-  log "boot: SELinux permissive (debug)"
+  # init gagal fatal -> masuk recovery (TWRP), bukan bootloop: jadi ketahuan jenis kegagalannya
+  grep -q 'init_fatal_reboot_target' "$BW/header" || sed -i 's/^cmdline=\(.*\)$/cmdline=\1 androidboot.init_fatal_reboot_target=recovery/' "$BW/header"
+  log "boot: SELinux permissive + init gagal fatal -> recovery (debug)"
+  echo '```' >> "$REPORT"; grep '^cmdline=' "$BW/header" >> "$REPORT"; echo '```' >> "$REPORT"
 fi
 ( cd "$BW" && magiskboot repack boot.img new-boot.img )
 cp -f "$BW/new-boot.img" "$O/boot.img"
+cp -f "$O/boot.img" "$PW/boot.img"
 for f in dtbo vbmeta vbmeta_system; do [[ -f "$B/$f.img" ]] && cp -f "$B/$f.img" "$O/"; done
 
 # ================= 3b. CEK SEPOLICY OFFLINE (tiru init) =================
@@ -366,7 +404,8 @@ if (( TOTAL > GRP )); then echo "::error::Total partisi melebihi super"; exit 1;
 UB="$W/base/update-binary"
 [[ -f "$UB" ]] || { echo "::error::update-binary MIUI tidak ada"; exit 1; }
 NAME="OneUI8_vayu_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)"
-bash "$ROOT/scripts/oneui/mkpatch.sh" pack "$PW" "$O/${NAME}_patch1_bpf_log.zip" "One UI 8 vayu - patch 1 (BPF kernel 4.14 + log /cache + adbd)" | tee -a "$REPORT"
+bash "$ROOT/scripts/oneui/mkpatch.sh" pack "$PW" "$O/${NAME}_patch2_logawal.zip" "One UI 8 vayu - patch 2 (log sangat awal + init gagal -> TWRP; termasuk patch 1)" | tee -a "$REPORT"
+bash "$ROOT/scripts/oneui/mklogzip.sh" "$O/ambil_log_oneui_vayu.zip" | tee -a "$REPORT"
 ZARM="${TOOLS:-$HOME/tools}/zstd-arm64"
 [[ -x "$ZARM" ]] || { echo "::error::zstd arm64 tidak ada"; exit 1; }
 echo -e "\n## Paket super.img (untuk TWRP)" >> "$REPORT"; echo '```' >> "$REPORT"

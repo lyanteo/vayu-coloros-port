@@ -29,6 +29,7 @@ if [[ "$CMD" == stage ]]; then
   exit 0
 fi
 OUTZIP="$3"; TITLE="$4"
+[[ -f "$W/boot.img" ]] && cp -f "$W/boot.img" "$Z/boot.img"
 
 cat > "$Z/META-INF/com/google/android/update-binary" <<'EOF'
 #!/sbin/sh
@@ -71,6 +72,11 @@ for P in system vendor; do
   fi
   sync; umount $M
 done
+if [ -f $T/boot.img ]; then
+  ui_print "Menulis boot ..."
+  dd if=$T/boot.img of=/dev/block/bootdevice/by-name/boot bs=4194304 2>/dev/null || abort "menulis boot"
+  sync
+fi
 rm -rf $T
 ui_print "Selesai. Reboot System (tidak perlu Format Data)."
 ui_print "Kalau masih bootloop: TWRP > File Manager > /cache/oneui_log/"
