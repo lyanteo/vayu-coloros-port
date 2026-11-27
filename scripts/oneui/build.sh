@@ -374,6 +374,23 @@ for try in $(seq 1 40); do
     *) break ;;
   esac
 done
+# --- patch 4: init Samsung (build user) memaksa Enforcing -> tandai semua domain permissive ---
+PERM4=0
+if [[ "$SEPOL_RC" == 0 && "${PERMISSIVE_ALL:-1}" == 1 ]]; then
+  PC="$M/chk_product/etc/selinux/product_sepolicy.cil"
+  if [[ -f "$PC" ]] && python3 "$ROOT/scripts/oneui/perm_all.py" /tmp/sepolicy.bin "$W/perm4.cil" >> "$W/sepol_try.log" 2>&1; then
+    cp -p "$PC" "$W/product_cil.asli"
+    cat "$W/perm4.cil" >> "$PC"
+    if bash "$ROOT/scripts/oneui/sepol_check.sh" "$CS" "$M/chk_product" "$M/chk_vendor" "$M/chk_odm" > "$W/sepol_perm.log" 2>&1; then
+      PERM4=1; echo "patch 4: policy + semua domain permissive LOLOS secilc" >> "$W/sepol_try.log"
+    else
+      cat "$W/product_cil.asli" > "$PC"
+      { echo "patch 4: GAGAL secilc, dibatalkan:"; tail -n 15 "$W/sepol_perm.log"; } >> "$W/sepol_try.log"
+    fi
+  else
+    echo "patch 4: daftar domain gagal dibuat" >> "$W/sepol_try.log"
+  fi
+fi
 set -e
 cat "$W/sepol_try.log" >> "$REPORT"
 for p in system product vendor odm; do mountpoint -q "$M/chk_$p" && umount "$M/chk_$p"; done
@@ -384,6 +401,17 @@ if [[ "$SEPOL_RC" != 0 ]]; then
   exit 1
 fi
 log "SELinux: policy system One UI + vendor MIUI berhasil disusun ✅"
+
+if [[ "${ONLY_PATCH:-0}" == 1 ]]; then
+  [[ "$PERM4" == 1 ]] || { echo "::error::patch 4 (semua domain permissive) gagal dibuat"; exit 1; }
+  NAME="OneUI8_vayu_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)"
+  rm -f "$O"/*.img
+  bash "$ROOT/scripts/oneui/mkpatch4.sh" "$W/perm4.cil" "$O/${NAME}_patch4_permissive.zip" | tee -a "$REPORT"
+  bash "$ROOT/scripts/oneui/mklogzip.sh" "$O/ambil_log_oneui_vayu.zip" | tee -a "$REPORT"
+  ls -lh "$O" | tee -a "$REPORT"
+  log "Mode patch saja: super tidak dibuat (hemat waktu & kuota)"
+  exit 0
+fi
 
 # ================= 4. SUPER =================
 DEV=9126805504

@@ -21,6 +21,10 @@ on:
       crdroid_url:
         description: "ROM crDroid 12.x vayu (Android 16) - sumber modul jaringan BPF yang jalan di kernel 4.14"
         default: "https://downloads.sourceforge.net/project/crdroid/vayu/12.x/crDroidAndroid-16.0-20260930-vayu-v12.12.zip"
+      only_patch:
+        description: "Hanya buat zip patch (tanpa super.img)"
+        type: boolean
+        default: true
       debug:
         description: "Mode debug (adb tanpa izin, SELinux permissive, log boot)"
         type: boolean
@@ -37,6 +41,7 @@ env:
   BASE_MIRROR: https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip
   BASE_MD5: bddf74b11ebbfdf69c26e6b2764d07be
   CRD_URL: ${{ inputs.crdroid_url || 'https://downloads.sourceforge.net/project/crdroid/vayu/12.x/crDroidAndroid-16.0-20260930-vayu-v12.12.zip' }}
+  ONLY_PATCH: ${{ (github.event_name == 'push' || inputs.only_patch) && '1' || '0' }}
   DEBUG: ${{ (github.event_name == 'push' || inputs.debug) && '1' || '0' }}
 
 jobs:
@@ -56,7 +61,7 @@ jobs:
       - name: Pasang alat
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils secilc p7zip-full zip android-sdk-libsparse-utils lz4 zstd brotli e2fsprogs attr cpio file unzip python3 aria2 binutils >/dev/null
+          sudo apt-get install -y -qq erofs-utils secilc p7zip-full zip android-sdk-libsparse-utils lz4 zstd brotli e2fsprogs attr python3-setools cpio file unzip python3 aria2 binutils >/dev/null
           mkdir -p ~/tools
           curl -fsSL -o ~/tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
           curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
@@ -174,7 +179,7 @@ jobs:
 
       - name: Rakit
         run: |
-          sudo -E env DEBUG=$DEBUG PATH="$PATH" TOOLS="$HOME/tools" bash scripts/oneui/build.sh
+          sudo -E env DEBUG=$DEBUG ONLY_PATCH=$ONLY_PATCH PATH="$PATH" TOOLS="$HOME/tools" bash scripts/oneui/build.sh
           sudo chown -R "$USER" out work laporan-oneui.md || true
           cat laporan-oneui.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -200,6 +205,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="oneui-${{ github.run_number }}"
+          if [ "$ONLY_PATCH" = 1 ]; then
+          cat > notes.md <<EOF
+          Patch 4 One UI 8 vayu: semua domain SELinux permissive (init Samsung memaksa Enforcing).
+          Unduh HANYA *_patch4_permissive.zip (dan ambil_log_oneui_vayu.zip kalau belum punya).
+          TWRP -> Install -> *_patch4_permissive.zip -> Reboot System. Boot.img patch 3 (perekam log) tetap.
+          Kalau gagal boot: TWRP -> Install ambil_log_oneui_vayu.zip -> kirim /sdcard/oneui_log/.
+          EOF
+          else
           cat > notes.md <<EOF
           One UI 8 (Galaxy S21 FE) di atas vendor/odm/boot MIUI 12.5 Android 11 murni. Debug: $DEBUG
           **Uji coba. Bisa bootloop.** Untuk TWRP, tanpa PC.
@@ -216,4 +229,5 @@ jobs:
           5. Boot pertama 5-10 menit. JANGAN restart sebelum 3 menit.
           6. Kalau bootloop: masuk TWRP, salin /data/local/tmp/boot_log.txt, boot_dmesg.txt dan /sys/fs/pstore/console-ramoops-0
           EOF
+          fi
           gh release create "$TAG" out/* --prerelease --title "One UI 8 vayu – uji #${{ github.run_number }}" --notes-file notes.md
