@@ -393,6 +393,28 @@ if [[ "$SEPOL_RC" == 0 && "${PERMISSIVE_ALL:-1}" == 1 ]]; then
 fi
 set -e
 cat "$W/sepol_try.log" >> "$REPORT"
+# --- info untuk v6 (ueventd/apexd): kumpulkan file konfigurasi teks, dibaca di luar CI ---
+if [[ "${ONLY_PATCH:-0}" == 1 ]]; then
+  IF="$W/info_v6"; mkdir -p "$IF"
+  for spec in "vendor:ueventd.rc" "vendor:etc/ueventd.rc" "vendor:etc/init" "vendor:build.prop" "vendor:etc/vintf/manifest.xml" \
+              "odm:etc/ueventd.rc" "odm:etc/init" "odm:etc/build.prop" "product:etc/init" "product:etc/build.prop"; do
+    part=${spec%%:*}; rel=${spec#*:}; src="$M/chk_$part/$rel"
+    [[ -e "$src" ]] && { mkdir -p "$IF/$part/$(dirname "$rel")"; cp -a "$src" "$IF/$part/$(dirname "$rel")/" 2>/dev/null || true; }
+  done
+  for rel in etc/ueventd.rc etc/init/hw etc/init/apexd.rc etc/init/ueventd.rc etc/init/init.rc build.prop system_ext/etc/init system_ext/build.prop; do
+    [[ -e "$CS/$rel" ]] && { mkdir -p "$IF/system/$(dirname "$rel")"; cp -a "$CS/$rel" "$IF/system/$(dirname "$rel")/" 2>/dev/null || true; }
+  done
+  { for d in "$CS/apex" "$CS/system_ext/apex" "$M/chk_product/apex" "$M/chk_vendor/apex" "$M/chk_odm/apex"; do
+      [[ -d "$d" ]] && { echo "## $d"; ls -la "$d"; }; done
+    for a in "$CS"/system_ext/apex/*.apex "$CS"/apex/*.apex; do
+      [[ -f "$a" ]] || continue
+      echo "## $a"; unzip -l "$a" 2>/dev/null | tail -n +4 | head -20
+      unzip -p "$a" apex_manifest.pb 2>/dev/null | strings | head -5
+      unzip -p "$a" apex_manifest.json 2>/dev/null | head -5
+    done; } > "$IF/apex_daftar.txt" 2>&1 || true
+  grep -rn "critical\|reboot_on_failure\|wait_for_coldboot\|ueventd" "$CS/etc/init" 2>/dev/null | head -100 > "$IF/system_critical.txt" || true
+  tar -C "$W" -czf "$O/info_v6.tar.gz" info_v6 && ls -lh "$O/info_v6.tar.gz" | tee -a "$REPORT"
+fi
 for p in system product vendor odm; do mountpoint -q "$M/chk_$p" && umount "$M/chk_$p"; done
 for p in system product; do [[ -f "$O/$p.img" ]] && { e2fsck -fy "$O/$p.img" >/dev/null 2>&1 || true; }; done
 echo '```' >> "$REPORT"
