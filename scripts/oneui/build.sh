@@ -114,8 +114,12 @@ echo '```' >> "$REPORT"
 
 # ---- VNDK v30 (vendor Android 11 butuh ini, Android 15+ sudah tidak membawanya) ----
 echo -e "\n## Cek kompatibilitas vendor Android 11" >> "$REPORT"
-if ls "$SR"/apex/com.android.vndk.v30* "$SR"/system_ext/apex/com.android.vndk.v30* >/dev/null 2>&1; then
-  log "VNDK v30 sudah ada di system Samsung"
+# PENTING: cek tiap lokasi terpisah. "ls a b" gagal kalau SALAH SATU tidak ada -> dulu VNDK MIUI ikut disalin padahal
+# Samsung sudah punya di system_ext -> dua apex com.android.vndk.v30 -> apexd-bootstrap gagal
+# -> "reboot,bootloader,bootstrap-apexd-failed" (HP masuk fastboot ~10 dtk setelah init tahap 2).
+VNDK_SAM=$(find "$SR/apex" "$SR/system_ext/apex" -maxdepth 1 -name 'com.android.vndk.v30*' 2>/dev/null | head -n1 || true)
+if [[ -n "$VNDK_SAM" ]]; then
+  log "VNDK v30 sudah ada di system Samsung: ${VNDK_SAM#"$SR"/} — tidak menyalin VNDK MIUI (cegah apex ganda)"
 else
   mkdir -p "$M/miui_sys"; to_raw "$B/system.img"
   mount -o loop,ro "$B/system.img" "$M/miui_sys" 2>/dev/null || mount -t erofs -o loop,ro "$B/system.img" "$M/miui_sys"
@@ -410,6 +414,23 @@ if [[ "$SEPOL_RC" == 0 && "${PERMISSIVE_ALL:-1}" == 1 ]]; then
 fi
 set -e
 cat "$W/sepol_try.log" >> "$REPORT"
+# --- cek apex ganda (nama sama di dua partisi -> apexd-bootstrap gagal -> reboot ke bootloader) ---
+APX="$W/apex_names.txt"; : > "$APX"
+for d in "$CS/apex" "$CS/system_ext/apex" "$M/chk_product/apex" "$M/chk_vendor/apex" "$M/chk_odm/apex"; do
+  [[ -d "$d" ]] || continue
+  for a in "$d"/*.apex "$d"/*.capex; do
+    [[ -f "$a" ]] || continue
+    n=$(unzip -p "$a" apex_manifest.pb 2>/dev/null | strings -n 6 | grep -m1 -E '^[a-z0-9_]+(\.[a-z0-9_]+)+$' || true)
+    [[ -n "$n" ]] || n=$(basename "$a" | sed -E 's/(_compressed|_trimmed)?\.(c)?apex$//')
+    echo "$n ${a#"$M"/}" >> "$APX"
+  done
+done
+DUP=$(awk '{print $1}' "$APX" | sort | uniq -d)
+echo -e "\n## APEX (nama → file)" >> "$REPORT"; echo '```' >> "$REPORT"; sort "$APX" >> "$REPORT"; echo '```' >> "$REPORT"
+if [[ -n "$DUP" ]]; then
+  echo "::error::APEX ganda: $DUP"; grep -F "$DUP" "$APX"; exit 1
+fi
+log "APEX: $(wc -l < "$APX") paket, tidak ada nama ganda"
 # --- info (ueventd/apexd/init): kumpulkan file konfigurasi teks, dibaca di luar CI ---
 if true; then
   IF="$W/info_v6"; mkdir -p "$IF"
