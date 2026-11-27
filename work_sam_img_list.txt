@@ -1,0 +1,5 @@
+total 8.8G
+-rw-r--r-- 1 runner runner  30M Nov 27 18:06 optics.img
+-rw-r--r-- 1 runner runner 1.1G Nov 27 18:06 prism.img
+-rw-r--r-- 1 runner runner 1.6G Nov 27 18:05 product.img
+-rw-r--r-- 1 runner runner 6.8G Nov 27 18:05 system.img

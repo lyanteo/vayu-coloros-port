@@ -1,0 +1,58 @@
+/home/runner/tools/lpunpack.py:540: SyntaxWarning: 'return' in a 'finally' block
+  return result
+Slot 0:
+Metadata version: 10.0
+Metadata size: 592 bytes
+Metadata max size: 65536 bytes
+Metadata slot count: 2
+Header flags: none
+Partition table:
+------------------------
+  Name: system
+  Group: qti_dynamic_partitions
+  Attributes: readonly
+  Extents:
+    0 .. 14169591 linear super 2048
+------------------------
+  Name: product
+  Group: qti_dynamic_partitions
+  Attributes: readonly
+  Extents:
+    0 .. 3320399 linear super 14172160
+------------------------
+  Name: vendor
+  Group: qti_dynamic_partitions
+  Attributes: readonly
+  Extents:
+    0 .. 4004655 linear super 17494016
+------------------------
+  Name: odm
+  Group: qti_dynamic_partitions
+  Attributes: readonly
+  Extents:
+    0 .. 8495 linear super 21499904
+------------------------
+Super partition layout:
+------------------------
+super: 2048 .. 14171640: system (14169592 sectors)
+super: 14172160 .. 17492560: product (3320400 sectors)
+super: 17494016 .. 21498672: vendor (4004656 sectors)
+super: 21499904 .. 21508400: odm (8496 sectors)
+------------------------
+Block device table:
+------------------------
+  Partition name: super
+  First sector: 2048
+  Size: 11744051200 bytes
+  Flags: none
+------------------------
+Group table:
+------------------------
+  Name: default
+  Maximum size: 0 bytes
+  Flags: none
+------------------------
+  Name: qti_dynamic_partitions
+  Maximum size: 11739856896 bytes
+  Flags: none
+

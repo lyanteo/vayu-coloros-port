@@ -1,0 +1,14 @@
+total 8168716
+drwxr-xr-x 2 runner runner       4096 Nov 27 17:55 .
+drwxr-xr-x 6 runner runner       4096 Nov 27 17:55 ..
+-rw-r--r-- 1 runner runner  134217728 Jan  1  2009 boot.img
+-rw-r--r-- 1 runner runner   33554432 Jan  1  2009 dtbo.img
+-rw-r--r-- 1 runner runner   30937088 Jan  1  2009 logo.img
+-rw-r--r-- 1 runner runner     282624 Nov 27 17:54 mi_ext.img
+-rw-r--r-- 1 runner runner    1490944 Nov 27 17:54 odm.img
+-rw-r--r-- 1 runner runner 4672663552 Nov 27 17:55 product.img
+-rw-r--r-- 1 runner runner 1330851840 Nov 27 17:55 system.img
+-rw-r--r-- 1 runner runner  806785024 Nov 27 17:54 system_ext.img
+-rw-r--r-- 1 runner runner       8192 Jan  1  2009 vbmeta.img
+-rw-r--r-- 1 runner runner       4096 Jan  1  2009 vbmeta_system.img
+-rw-r--r-- 1 runner runner 1360248832 Nov 27 17:54 vendor.img

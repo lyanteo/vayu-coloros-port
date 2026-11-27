@@ -1,0 +1,12 @@
+boot.img.lz4
+recovery.img.lz4
+vendor_boot.img.lz4
+dtbo.img.lz4
+super.img.lz4
+persist.img.lz4
+misc.bin.lz4
+vbmeta.img.lz4
+vbmeta_system.img.lz4
+userdata.img.lz4
+meta-data/
+meta-data/fota.zip
