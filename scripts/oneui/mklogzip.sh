@@ -10,7 +10,7 @@ OUTFD="/proc/self/fd/$2"
 ui_print() { echo "ui_print $1" >> "$OUTFD"; echo "ui_print" >> "$OUTFD"; }
 STAMP=$(date +%Y%m%d-%H%M%S 2>/dev/null || echo log)
 T=/tmp/oneui_log_$STAMP; rm -rf $T; mkdir -p $T
-ui_print "Mengambil log boot One UI ..."
+ui_print "Mengambil log boot One UI ... (pengambil log v2)"
 # 1) log sangat awal di blok mentah cache (offset 32 MiB)
 B=/dev/block/bootdevice/by-name/cache
 if [ -e $B ]; then
@@ -18,6 +18,22 @@ if [ -e $B ]; then
   tr -d '\000' < $T/raw.bin | sed -n '/=== VAYU-RAWLOG uptime/,/=== VAYU-RAWLOG-END ===/p' > $T/log_awal.txt
   rm -f $T/raw.bin
   if [ -s $T/log_awal.txt ]; then ui_print "  + log_awal.txt (dari tahap init)"; else echo "KOSONG: pencatat awal tidak sempat jalan (gagal sebelum tahap init / kernel)" > $T/log_awal.txt; ui_print "  ! log awal KOSONG"; fi
+fi
+# 1b) hapus rekaman lama supaya log berikutnya pasti baru (tidak tertukar dengan sisa lama)
+if [ -e $B ] && [ -s $T/log_awal.txt ]; then
+  dd if=/dev/zero of=$B bs=1048576 seek=32 count=12 conv=notrunc 2>/dev/null && sync && ui_print "  + rekaman lama di cache dibersihkan"
+fi
+# 1c) info boot yang SEDANG terpasang (cmdline, ukuran kernel) untuk memastikan patch yang aktif
+BT=/dev/block/bootdevice/by-name/boot
+if [ -e $BT ]; then
+  {
+    echo "magic: $(dd if=$BT bs=1 count=8 2>/dev/null)"
+    echo "cmdline: $(dd if=$BT bs=1 skip=64 count=512 2>/dev/null | tr -d '\000')"
+    echo "extra:   $(dd if=$BT bs=1 skip=608 count=1024 2>/dev/null | tr -d '\000')"
+    echo "md5 4MB awal: $(dd if=$BT bs=1048576 count=4 2>/dev/null | md5sum | cut -d' ' -f1)"
+    echo "header v: $(dd if=$BT bs=1 skip=40 count=1 2>/dev/null | od -An -tu1 | tr -d ' ')"
+  } > $T/boot_terpasang.txt 2>&1
+  grep -q devkmsg $T/boot_terpasang.txt && ui_print "  + boot: v5 (log lengkap) terpasang" || ui_print "  ! boot TANPA printk.devkmsg=on (bukan boot v5)"
 fi
 # 2) log /cache/oneui_log dan /metadata/oneui_log
 for m in /cache /metadata; do

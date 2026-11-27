@@ -37,11 +37,11 @@ env:
   SAM_URL: ${{ inputs.sam_url || '' }}
   SAM_MODEL: ${{ inputs.sam_model || 'SM-G990B' }}
   SAM_REGION: ${{ inputs.sam_region || 'EUX' }}
-  BASE_URL: ${{ inputs.base_url || 'https://bigota.d.miui.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip' }}
-  BASE_MIRROR: https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip
-  BASE_MD5: bddf74b11ebbfdf69c26e6b2764d07be
+  BASE_URL: ${{ inputs.base_url || 'https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/V14.0.3.0.TJUMIXM/miui_VAYUGlobal_V14.0.3.0.TJUMIXM_6be397120d_13.0.zip' }}
+  BASE_MIRROR: https://bigota.d.miui.com/V14.0.3.0.TJUMIXM/miui_VAYUGlobal_V14.0.3.0.TJUMIXM_6be397120d_13.0.zip
+  BASE_MD5: 6be397120d067503152330f6266eb121
   CRD_URL: ${{ inputs.crdroid_url || 'https://downloads.sourceforge.net/project/crdroid/vayu/12.x/crDroidAndroid-16.0-20260930-vayu-v12.12.zip' }}
-  ONLY_PATCH: ${{ (github.event_name == 'push' || inputs.only_patch) && '1' || '0' }}
+  ONLY_PATCH: ${{ inputs.only_patch && '1' || '0' }}
   DEBUG: ${{ (github.event_name == 'push' || inputs.debug) && '1' || '0' }}
 
 jobs:
@@ -75,6 +75,10 @@ jobs:
             printf '#!/bin/sh\nexec python3 -m ziglang cc -target aarch64-linux-musl "$@"\n' > /tmp/zcc && chmod +x /tmp/zcc
             make -C /tmp/zstd/programs zstd CC=/tmp/zcc LDFLAGS=-static HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0 -j4 >/dev/null
             cp /tmp/zstd/programs/zstd ~/tools/zstd-arm64 && file ~/tools/zstd-arm64
+            # perekam log pra-init (ramdisk) + pengganti ramdisk di boot terpasang (zip TWRP)
+            python3 -m ziglang cc -target aarch64-linux-musl -static -Os -s -o ~/tools/vayulog-arm64 scripts/oneui/vayulog.c
+            python3 -m ziglang cc -target aarch64-linux-musl -static -Os -s -o ~/tools/rdswap-arm64 scripts/oneui/rdswap.c
+            file ~/tools/vayulog-arm64 ~/tools/rdswap-arm64
           ) || echo "::warning::gagal membuat zstd arm64, varian super.img dilewati"
           chmod +x tools/bin/* scripts/*.sh scripts/oneui/*.sh
           MURL=$(curl -fsSL https://api.github.com/repos/topjohnwu/Magisk/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.apk')][0])")
@@ -103,13 +107,13 @@ jobs:
           fi
           samloader --version || true
 
-      - name: Unduh & bongkar MIUI 12.5 Android 11 (base murni)
+      - name: Unduh & bongkar MIUI 14 Android 13 (base vendor murni, VNDK 30)
         timeout-minutes: 75
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dl
-          TAG=sumber-miui-V12.5.9.0.RJUMIXM
+          TAG=sumber-miui-$(basename "$BASE_URL" | grep -o 'V1[0-9.]*[A-Z]*' | head -n1)
           if ! bash scripts/oneui/cache.sh get "$TAG" dl/base.zip; then
             # dua server sekaligus + progres tiap 30 detik; koneksi < 300 KB/s diganti
             printf '%s\t%s\n  out=base.zip\n  dir=dl\n' "$BASE_URL" "$BASE_MIRROR" > /tmp/miui.uri
@@ -117,7 +121,7 @@ jobs:
               --summary-interval=30 --console-log-level=warn --download-result=hide \
               --lowest-speed-limit=300K --timeout=60 --max-tries=0 --retry-wait=5 --uri-selector=adaptive
             echo "$BASE_MD5  dl/base.zip" | md5sum -c -
-            bash scripts/oneui/cache.sh put "$TAG" dl/base.zip "MIUI vayu V12.5.9.0.RJUMIXM (Android 11)"
+            bash scripts/oneui/cache.sh put "$TAG" dl/base.zip "MIUI vayu $(basename "$BASE_URL")"
           fi
           echo "$BASE_MD5  dl/base.zip" | md5sum -c -
           SKIP_EXTRACT=1 bash scripts/unpack.sh dl/base.zip work/base
@@ -214,20 +218,16 @@ jobs:
           EOF
           else
           cat > notes.md <<EOF
-          One UI 8 (Galaxy S21 FE) di atas vendor/odm/boot MIUI 12.5 Android 11 murni. Debug: $DEBUG
+          One UI 8 vayu v6 (bangun ulang bersih): One UI 8.0 Galaxy S21 FE di atas vendor MIUI 14 (A13, VNDK 30) asli vayu,
+          + semua perbaikan relevan dari port renoir. Kernel yang terpasang (mis. E404 4.19) DIPERTAHANKAN. Debug: $DEBUG
           **Uji coba. Bisa bootloop.** Untuk TWRP, tanpa PC.
 
-          1. Di TWRP: backup persist, modem, EFS + ROM sekarang (simpan di microSD/OTG kalau ada).
-          SUDAH flash super oneui-12? Cukup unduh *_patch2_logawal.zip (sudah termasuk patch 1), TWRP -> Install -> zip itu -> Reboot System. Tidak perlu Format Data.
-          Kalau gagal boot: masuk TWRP, Install ambil_log_oneui_vayu.zip -> log tersalin ke /sdcard/oneui_log/. Kirim folder itu.
-
-          Cara pasang lengkap (tanpa PC, TWRP + ZArchiver):
-          1. Unduh SEMUA *_super.7z.001, *_super.7z.002 dan *_flasher_superimg.zip ke SATU folder (sebaiknya microSD).
-          2. ZArchiver: buka *_super.7z.001 -> Extract -> keluar super.img.zst (cek MD5 dengan super.img.zst.md5).
-          3. TWRP -> Install -> pilih *_flasher_superimg.zip. Setelah selesai: Reboot -> Recovery.
-          4. TWRP -> Wipe -> Format Data -> ketik yes. Reboot System.
-          5. Boot pertama 5-10 menit. JANGAN restart sebelum 3 menit.
-          6. Kalau bootloop: masuk TWRP, salin /data/local/tmp/boot_log.txt, boot_dmesg.txt dan /sys/fs/pstore/console-ramoops-0
+          1. Pastikan kernel yang mau dipakai (E404 4.19) SUDAH terpasang di boot.
+          2. Unduh *_super.7z.001, *_super.7z.002, *_flasher_superimg.zip, ambil_log_oneui_vayu.zip ke SATU folder (microSD).
+          3. ZArchiver: buka *_super.7z.001 -> Extract -> super.img.zst (cek MD5 dengan super.img.zst.md5). Zip flasher JANGAN diekstrak.
+          4. TWRP -> Install -> *_flasher_superimg.zip (super + vbmeta + ramdisk port ke boot terpasang; kernel & dtbo tetap).
+          5. TWRP -> Wipe -> Format Data -> ketik yes. Reboot System. Boot pertama 5-10 menit.
+          6. Kalau gagal: Power+Vol Atas -> TWRP -> Install ambil_log_oneui_vayu.zip -> kirim folder terbaru di /sdcard/oneui_log/.
           EOF
           fi
           gh release create "$TAG" out/* --prerelease --title "One UI 8 vayu – uji #${{ github.run_number }}" --notes-file notes.md

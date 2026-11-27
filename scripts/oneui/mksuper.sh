@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Varian B: super.img utuh (raw) dikompres zstd + zip flasher TWRP kecil yang menulisnya ke /dev/block/.../super.
 # super.img.zst TIDAK dimasukkan ke dalam zip (menghindari zip >4 GB); flasher mencarinya di folder yang sama.
-# Pakai: mksuper.sh <out_dir> <dev_bytes> <grup_bytes> <nama> <zstd_arm64>
+# Pakai: mksuper.sh <out_dir> <dev_bytes> <grup_bytes> <nama> <zstd_arm64> [rdswap_arm64]
+# Boot: ramdisk port dipasang ke boot yang SEDANG terpasang (kernel pengguna tetap, mis. E404 4.19) lewat rdswap.
 set -euo pipefail
-O="$1"; DEV="$2"; GRP="$3"; NAME="$4"; ZARM="$5"
+O="$1"; DEV="$2"; GRP="$3"; NAME="$4"; ZARM="$5"; RDSW="${6:-}"
 LP="$(cd "$(dirname "$0")/../.." && pwd)/tools/bin"
 ARGS=()
 for p in system product vendor odm; do
@@ -22,7 +23,10 @@ ls -lh "$O/super.img.zst"
 F="$O/flasher"; rm -rf "$F"; mkdir -p "$F/META-INF/com/google/android" "$F/bin" "$F/img"
 cp "$ZARM" "$F/bin/zstd"; chmod 755 "$F/bin/zstd"
 cp "$O/boot.img" "$F/img/"
-for v in dtbo vbmeta vbmeta_system; do [[ -f "$O/$v.img" ]] && cp "$O/$v.img" "$F/img/"; done
+[[ -f "$O/ramdisk_port.gz" ]] && cp "$O/ramdisk_port.gz" "$F/img/"
+[[ -f "$O/cmdline_port.txt" ]] && cp "$O/cmdline_port.txt" "$F/img/"
+[[ -n "$RDSW" && -x "$RDSW" ]] && { cp "$RDSW" "$F/bin/rdswap"; chmod 755 "$F/bin/rdswap"; }
+for v in vbmeta vbmeta_system; do [[ -f "$O/$v.img" ]] && cp "$O/$v.img" "$F/img/"; done
 for v in vbmeta vbmeta_system; do
   [[ -f "$F/img/$v.img" ]] || continue
   python3 - "$F/img/$v.img" <<'EOF'
@@ -56,13 +60,29 @@ for m in /system_root /system /system_ext /product /vendor /odm; do umount -l $m
 ui_print "Menulis super (3-8 menit, jangan dimatikan)..."
 $T/bin/zstd -d -c --long=27 "$SRC" | dd of="$BLK/super" bs=4M 2>/dev/null || abort "menulis super"
 sync
-ui_print "Menulis boot, dtbo, vbmeta..."
-dd if=$T/img/boot.img of=$BLK/boot bs=4M 2>/dev/null || abort "boot"
-[ -f $T/img/dtbo.img ] && { dd if=$T/img/dtbo.img of=$BLK/dtbo bs=4M 2>/dev/null || abort "dtbo"; }
+ui_print "Menulis vbmeta (verifikasi mati)..."
 [ -f $T/img/vbmeta.img ] && { dd if=$T/img/vbmeta.img of=$BLK/vbmeta bs=4M 2>/dev/null || abort "vbmeta"; }
 [ -f $T/img/vbmeta_system.img ] && { dd if=$T/img/vbmeta_system.img of=$BLK/vbmeta_system bs=4M 2>/dev/null || abort "vbmeta_system"; }
+# boot: kernel & dtbo yang terpasang DIPERTAHANKAN, hanya ramdisk diganti ramdisk port (+ cmdline log)
+PRM=$(cat $T/img/cmdline_port.txt 2>/dev/null)
+if [ -f "$DIR/PAKAI_BOOT_PORT" ]; then
+  ui_print "PAKAI_BOOT_PORT ada: menulis boot.img port utuh (kernel MIUI)"
+  dd if=$T/img/boot.img of=$BLK/boot bs=4M 2>/dev/null || abort "boot"
+elif [ -x $T/bin/rdswap ] && [ -f $T/img/ramdisk_port.gz ]; then
+  ui_print "Boot: kernel terpasang tetap, ramdisk diganti ramdisk port..."
+  if OUT=$($T/bin/rdswap $BLK/boot $T/img/ramdisk_port.gz "$DIR/boot_sebelum_oneui.img" "$PRM" 2>&1); then
+    echo "$OUT" | while IFS= read -r l; do case "$l" in cmdline:*) ;; *) ui_print "  $l";; esac; done
+    ui_print "  cadangan boot lama: $DIR/boot_sebelum_oneui.img"
+  else
+    ui_print "  rdswap gagal: $OUT"
+    abort "boot tidak diubah. Flash kernel lagi lalu ulangi, atau buat file PAKAI_BOOT_PORT di folder zip"
+  fi
+else
+  dd if=$T/img/boot.img of=$BLK/boot bs=4M 2>/dev/null || abort "boot"
+fi
 sync; rm -rf $T
-ui_print "Selesai. WAJIB: Reboot > Recovery dulu, lalu Wipe > Format Data (ketik yes), lalu Reboot System."
+ui_print "Selesai. WAJIB: Wipe > Format Data (ketik yes), lalu Reboot System."
+ui_print "Kalau gagal boot: Power+Vol Atas -> TWRP -> Install ambil_log_oneui_vayu.zip"
 ui_print "Boot pertama 5-10 menit, JANGAN restart sebelum 3 menit."
 exit 0
 EOF

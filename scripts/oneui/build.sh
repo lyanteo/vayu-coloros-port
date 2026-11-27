@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rakit One UI 8 (Galaxy S21 FE) di atas vendor/odm/boot MIUI 12.5 Android 11 MURNI (vayu).
+# Rakit One UI 8 (Galaxy S21 FE) di atas vendor/odm/boot MIUI asli vayu (v6: MIUI 14 A13, VNDK 30).
+# Perbaikan dari port renoir (One UI 8 di vendor MIUI asli) ada di renoir_fixes.sh.
 # Butuh: work/base (unpack.sh ROM MIUI, SKIP_EXTRACT=1) dan work/sam (sam_unpack.sh).
 # Pakai: sudo -E bash scripts/oneui/build.sh   (DEBUG=1 untuk mode debug)
 set -euo pipefail
@@ -39,6 +40,10 @@ make_rw_ext4() { # <src.img> <dst.img> <tambahan_MB>
     mkfs.ext4 -q -O ^has_journal,^metadata_csum -b 4096 -m 0 -L "$(basename "$dst" .img)" "$dst"
     mount -o loop,rw "$dst" "$M/rw_tmp"
     cp -a "$mnt/." "$M/rw_tmp/"
+    # label SELinux akar image ikut (tanpa ini / jadi "unlabeled" -> init panic di SetupMountNamespaces, port renoir boot 1)
+    local rl; rl=$(getfattr -n security.selinux --only-values "$mnt" 2>/dev/null | tr -d '\0' || true)
+    [[ -n "$rl" ]] && setfattr -n security.selinux -v "$rl" "$M/rw_tmp" || true
+    chown --reference="$mnt" "$M/rw_tmp"; chmod --reference="$mnt" "$M/rw_tmp"
     umount "$M/rw_tmp"; umount "$mnt"; rm -f "$src"
     log "$(basename "$dst"): erofs dikonversi ke ext4"
   else
@@ -78,7 +83,7 @@ label_of() { getfattr -n security.selinux --only-values "$1" 2>/dev/null | tr -d
   echo "# Laporan rakit One UI 8 → vayu"
   echo
   echo "- Sumber: Galaxy S21 FE ($(cat "$W/sam/build_id.txt" 2>/dev/null || echo '?'))"
-  echo "- Base: MIUI V12.5.9.0.RJUMIXM (Android 11) murni"
+  echo "- Base vendor: $(basename "${BASE_URL:-MIUI}") (asli, tidak dioplos)"
   echo "- Mode debug: $DEBUG"
 } >> "$REPORT"
 
@@ -115,7 +120,9 @@ else
   mkdir -p "$M/miui_sys"; to_raw "$B/system.img"
   mount -o loop,ro "$B/system.img" "$M/miui_sys" 2>/dev/null || mount -t erofs -o loop,ro "$B/system.img" "$M/miui_sys"
   MR="$M/miui_sys"; [[ -d "$MR/system/apex" ]] && MR="$MR/system"
-  V=$(ls -d "$MR"/apex/com.android.vndk.* 2>/dev/null | head -n1 || true)
+  V=$(ls -d "$MR"/apex/com.android.vndk.v30* "$MR"/system_ext/apex/com.android.vndk.v30* 2>/dev/null | head -n1 || true)
+  [[ -n "$V" ]] || V=$(ls -d "$MR"/apex/com.android.vndk.* 2>/dev/null | head -n1 || true)
+  echo "VNDK di system MIUI: $(ls -d "$MR"/apex/com.android.vndk.* "$MR"/system_ext/apex/com.android.vndk.* 2>/dev/null | xargs -n1 basename | tr '\n' ' ')" >> "$REPORT"
   if [[ -z "$V" ]]; then
     warn "VNDK apex tidak ditemukan di system MIUI — kemungkinan besar BOOTLOOP (library vendor tidak termuat)"
   elif [[ -f "$V" ]]; then
@@ -183,6 +190,8 @@ if [[ ! -e "$SR/bin/adbd" && ! -L "$SR/bin/adbd" ]]; then
   echo "$SREL/bin/adbd|/apex/com.android.adbd/bin/adbd" >> "$PW/system.links"
   log "adbd: symlink /system/bin/adbd → /apex/com.android.adbd/bin/adbd"
 fi
+echo -e "\n## Perbaikan dari port renoir" >> "$REPORT"
+bash "$ROOT/scripts/oneui/renoir_fixes.sh" system "$SR" "$REPORT"
 bash "$ROOT/scripts/oneui/mkpatch.sh" stage "$PW" system "$M/system" | tee -a "$REPORT"
 umount "$M/system"
 repack_ext4 "$O/system.img"
@@ -195,16 +204,13 @@ for p in system_ext product; do
   du -sm "$M/$p"/app/* "$M/$p"/priv-app/* 2>/dev/null | sort -rn | head -25 | sed "s|$M/$p/||" >> "$REPORT" || true
   $PY debloat "$M/$p" "$ROOT/scripts/oneui/debloat.txt" | tee -a "$REPORT"
   echo '```' >> "$REPORT"
+  [[ "$p" == product ]] && bash "$ROOT/scripts/oneui/renoir_fixes.sh" product "$M/$p" "$REPORT"
   umount "$M/$p"
   repack_ext4 "$O/$p.img"
 done
 
 # ================= 2. VENDOR MIUI (murni, hanya fstab + debug) =================
-to_raw "$B/vendor.img"; mv -f "$B/vendor.img" "$O/vendor.img"
-e2fsck -fy "$O/vendor.img" >/dev/null 2>&1 || true
-truncate -s $(( $(stat -c %s "$O/vendor.img") + 256*1024*1024 )) "$O/vendor.img"; resize2fs "$O/vendor.img" >/dev/null 2>&1 || true
-e2fsck -fy -E unshare_blocks "$O/vendor.img" >/dev/null 2>&1 || true
-tune2fs -O ^read-only "$O/vendor.img" >/dev/null 2>&1 || true
+make_rw_ext4 "$B/vendor.img" "$O/vendor.img" 0
 mkdir -p "$M/vendor"; mount -o loop,rw "$O/vendor.img" "$M/vendor"
 TL=$(grep -ho 'target-level="[^"]*"' "$M"/vendor/etc/vintf/manifest.xml 2>/dev/null | head -n1 || true)
 VNDKV=$(grep -rhs '^ro.vndk.version=' "$M/vendor" --include='*.prop' | head -n1 | cut -d= -f2 || true)
@@ -231,6 +237,7 @@ for f in "$M"/vendor/etc/fstab.*; do
   $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"
   if [[ ${#DROP_MNT[@]} -gt 0 ]]; then $PY fstab-drop "$f" "${DROP_MNT[@]}" | tee -a "$REPORT"; fi
 done
+bash "$ROOT/scripts/oneui/renoir_fixes.sh" vendor "$M/vendor" - "$REPORT"
 if [[ "$DEBUG" == "1" ]]; then
   VL=$(label_of "$M/vendor/build.prop"); VL="${VL:-u:object_r:vendor_file:s0}"
   cat >> "$M/vendor/build.prop" <<'EOF'
@@ -295,9 +302,7 @@ EOF
   setfattr -n security.selinux -v "$BL" "$M/vendor/bin/vayu_rawlog.sh" || true
   cat >> "$M/vendor/etc/init/vayu_bootlog.rc" <<'EOF'
 
-# Log sangat awal ke blok mentah partisi cache (sebelum partisi di-mount)
-on init
-    start vayu_rawlog
+# (vayu_rawlog tidak distart: perekam pra-init di ramdisk boot lebih awal & lengkap)
 
 service vayu_rawlog /system/bin/sh /vendor/bin/vayu_rawlog.sh
     user root
@@ -326,7 +331,16 @@ if [[ -s "$BW/ramdisk.cpio" ]]; then
     $PY fstab "$f" "${EXTRA_MNT[@]}" | tee -a "$REPORT"
     if [[ ${#DROP_MNT[@]} -gt 0 ]]; then $PY fstab-drop "$f" "${DROP_MNT[@]}" | tee -a "$REPORT"; fi
   done < <(find "$BW/rd" -name 'fstab.*' -type f)
+  VLOG="${TOOLS:-$HOME/tools}/vayulog-arm64"
+  if [[ "$DEBUG" == "1" && -x "$VLOG" ]]; then
+    if [[ -f "$BW/rd/init" && ! -L "$BW/rd/init" ]]; then
+      mv "$BW/rd/init" "$BW/rd/init.real"; cp "$VLOG" "$BW/rd/init"; chmod 0750 "$BW/rd/init" "$BW/rd/init.real"
+      log "boot: perekam log pra-init dipasang (/init -> perekam, /init.real -> init asli)"
+    else warn "boot: /init di ramdisk bukan file biasa (symlink?) — perekam pra-init TIDAK dipasang"; fi
+  fi
   (cd "$BW/rd" && find . | LC_ALL=C sort | cpio -o -H newc -R root:root --quiet > "$BW/ramdisk.cpio")
+  gzip -9 -n -c "$BW/ramdisk.cpio" > "$O/ramdisk_port.gz"
+  log "ramdisk port: $(stat -c %s "$O/ramdisk_port.gz") B (dipasang ke boot terpasang oleh rdswap)"
 fi
 if [[ "$DEBUG" == "1" && -f "$BW/header" ]]; then
   if grep -q '^cmdline=' "$BW/header"; then
@@ -334,10 +348,13 @@ if [[ "$DEBUG" == "1" && -f "$BW/header" ]]; then
   else echo "cmdline=androidboot.selinux=permissive" >> "$BW/header"; fi
   # init gagal fatal -> masuk recovery (TWRP), bukan bootloop: jadi ketahuan jenis kegagalannya
   grep -q 'init_fatal_reboot_target' "$BW/header" || sed -i 's/^cmdline=\(.*\)$/cmdline=\1 androidboot.init_fatal_reboot_target=recovery/' "$BW/header"
+  grep -q 'printk.devkmsg' "$BW/header" || sed -i 's/^cmdline=\(.*\)$/cmdline=\1 printk.devkmsg=on/' "$BW/header"
   log "boot: SELinux permissive + init gagal fatal -> recovery (debug)"
   echo '```' >> "$REPORT"; grep '^cmdline=' "$BW/header" >> "$REPORT"; echo '```' >> "$REPORT"
 fi
 ( cd "$BW" && magiskboot repack boot.img new-boot.img )
+if [[ "$DEBUG" == "1" ]]; then echo "androidboot.selinux=permissive androidboot.init_fatal_reboot_target=recovery printk.devkmsg=on" > "$O/cmdline_port.txt"
+else : > "$O/cmdline_port.txt"; fi
 cp -f "$BW/new-boot.img" "$O/boot.img"
 cp -f "$O/boot.img" "$PW/boot.img"
 for f in dtbo vbmeta vbmeta_system; do [[ -f "$B/$f.img" ]] && cp -f "$B/$f.img" "$O/"; done
@@ -393,8 +410,8 @@ if [[ "$SEPOL_RC" == 0 && "${PERMISSIVE_ALL:-1}" == 1 ]]; then
 fi
 set -e
 cat "$W/sepol_try.log" >> "$REPORT"
-# --- info untuk v6 (ueventd/apexd): kumpulkan file konfigurasi teks, dibaca di luar CI ---
-if [[ "${ONLY_PATCH:-0}" == 1 ]]; then
+# --- info (ueventd/apexd/init): kumpulkan file konfigurasi teks, dibaca di luar CI ---
+if true; then
   IF="$W/info_v6"; mkdir -p "$IF"
   for spec in "vendor:ueventd.rc" "vendor:etc/ueventd.rc" "vendor:etc/init" "vendor:build.prop" "vendor:etc/vintf/manifest.xml" \
               "odm:etc/ueventd.rc" "odm:etc/init" "odm:etc/build.prop" "product:etc/init" "product:etc/build.prop"; do
@@ -453,17 +470,17 @@ echo "total $((TOTAL/1024/1024)) MiB / grup $((GRP/1024/1024)) MiB" >> "$REPORT"
 if (( TOTAL > GRP )); then echo "::error::Total partisi melebihi super"; exit 1; fi
 UB="$W/base/update-binary"
 [[ -f "$UB" ]] || { echo "::error::update-binary MIUI tidak ada"; exit 1; }
-NAME="OneUI8_vayu_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)"
-bash "$ROOT/scripts/oneui/mkpatch.sh" pack "$PW" "$O/${NAME}_patch2_logawal.zip" "One UI 8 vayu - patch 2 (log sangat awal + init gagal -> TWRP; termasuk patch 1)" | tee -a "$REPORT"
+NAME="OneUI8_vayu_v6_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)"
+# (zip patch terpisah tidak dibuat lagi: semua perbaikan sudah di dalam super)
 bash "$ROOT/scripts/oneui/mklogzip.sh" "$O/ambil_log_oneui_vayu.zip" | tee -a "$REPORT"
 ZARM="${TOOLS:-$HOME/tools}/zstd-arm64"
 [[ -x "$ZARM" ]] || { echo "::error::zstd arm64 tidak ada"; exit 1; }
 echo -e "\n## Paket super.img (untuk TWRP)" >> "$REPORT"; echo '```' >> "$REPORT"
-if ! bash "$ROOT/scripts/oneui/mksuper.sh" "$O" "$DEV" "$GRP" "$NAME" "$ZARM" > "$W/mksuper.log" 2>&1; then
+if ! bash "$ROOT/scripts/oneui/mksuper.sh" "$O" "$DEV" "$GRP" "$NAME" "$ZARM" "${TOOLS:-$HOME/tools}/rdswap-arm64" > "$W/mksuper.log" 2>&1; then
   tail -30 "$W/mksuper.log" >> "$REPORT"; echo '```' >> "$REPORT"; echo "::error::paket super.img gagal"; exit 1
 fi
 grep -v 'Invalid sparse file format' "$W/mksuper.log" | tail -15 >> "$REPORT"
 echo '```' >> "$REPORT"
 rm -f "$O"/system.img "$O"/product.img "$O"/vendor.img "$O"/odm.img
-rm -f "$O"/boot.img "$O"/dtbo.img "$O"/vbmeta*.img
+rm -f "$O"/boot.img "$O"/dtbo.img "$O"/vbmeta*.img "$O"/ramdisk_port.gz "$O"/cmdline_port.txt
 ls -lh "$O" | tee -a "$REPORT"
