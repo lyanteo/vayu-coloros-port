@@ -53,17 +53,9 @@ BLK=/dev/block/bootdevice/by-name
 [ -e "$BLK/super" ] || abort "partisi super tidak ditemukan"
 T=/tmp/oneui_flash; rm -rf $T; mkdir -p $T
 unzip -o "$ZIP" 'bin/*' 'img/*' -d $T >/dev/null 2>&1 || abort "gagal membuka zip"
-chmod 755 $T/bin/zstd
+chmod 755 $T/bin/zstd $T/bin/rdswap 2>/dev/null
 ui_print "One UI 8 -> POCO X3 Pro (vayu) - uji coba"
-ui_print "Melepas partisi..."
-for m in /system_root /system /system_ext /product /vendor /odm; do umount -l $m 2>/dev/null; done
-ui_print "Menulis super (3-8 menit, jangan dimatikan)..."
-$T/bin/zstd -d -c --long=27 "$SRC" | dd of="$BLK/super" bs=4M 2>/dev/null || abort "menulis super"
-sync
-ui_print "Menulis vbmeta (verifikasi mati)..."
-[ -f $T/img/vbmeta.img ] && { dd if=$T/img/vbmeta.img of=$BLK/vbmeta bs=4M 2>/dev/null || abort "vbmeta"; }
-[ -f $T/img/vbmeta_system.img ] && { dd if=$T/img/vbmeta_system.img of=$BLK/vbmeta_system bs=4M 2>/dev/null || abort "vbmeta_system"; }
-# boot: kernel & dtbo yang terpasang DIPERTAHANKAN, hanya ramdisk diganti ramdisk port (+ cmdline log)
+# (1) boot DULU: kalau gagal, super belum disentuh. boot: kernel & dtbo yang terpasang DIPERTAHANKAN, hanya ramdisk diganti ramdisk port (+ cmdline log)
 PRM=$(cat $T/img/cmdline_port.txt 2>/dev/null)
 if [ -f "$DIR/PAKAI_BOOT_PORT" ]; then
   ui_print "PAKAI_BOOT_PORT ada: menulis boot.img port utuh (kernel MIUI)"
@@ -75,11 +67,19 @@ elif [ -x $T/bin/rdswap ] && [ -f $T/img/ramdisk_port.gz ]; then
     ui_print "  cadangan boot lama: $DIR/boot_sebelum_oneui.img"
   else
     ui_print "  rdswap gagal: $OUT"
-    abort "boot tidak diubah. Flash kernel lagi lalu ulangi, atau buat file PAKAI_BOOT_PORT di folder zip"
+    abort "boot & super TIDAK diubah (ROM lama aman). Flash kernel lagi lalu ulangi, atau buat file PAKAI_BOOT_PORT di folder zip"
   fi
 else
   dd if=$T/img/boot.img of=$BLK/boot bs=4M 2>/dev/null || abort "boot"
 fi
+ui_print "Melepas partisi..."
+for m in /system_root /system /system_ext /product /vendor /odm; do umount -l $m 2>/dev/null; done
+ui_print "Menulis super (3-8 menit, jangan dimatikan)..."
+$T/bin/zstd -d -c --long=27 "$SRC" | dd of="$BLK/super" bs=4M 2>/dev/null || abort "menulis super"
+sync
+ui_print "Menulis vbmeta (verifikasi mati)..."
+[ -f $T/img/vbmeta.img ] && { dd if=$T/img/vbmeta.img of=$BLK/vbmeta bs=4M 2>/dev/null || abort "vbmeta"; }
+[ -f $T/img/vbmeta_system.img ] && { dd if=$T/img/vbmeta_system.img of=$BLK/vbmeta_system bs=4M 2>/dev/null || abort "vbmeta_system"; }
 sync; rm -rf $T
 ui_print "Selesai. WAJIB: Wipe > Format Data (ketik yes), lalu Reboot System."
 ui_print "Kalau gagal boot: Power+Vol Atas -> TWRP -> Install ambil_log_oneui_vayu.zip"
