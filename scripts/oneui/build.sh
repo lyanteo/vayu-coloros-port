@@ -9,7 +9,7 @@ W="$ROOT/work"; B="$W/base/img"; S_IMG="$W/sam/img"; O="$ROOT/out"; M="$W/mnt"
 LP="$ROOT/tools/bin"; PY="python3 $ROOT/scripts/oneui/patch.py"
 DEBUG="${DEBUG:-1}"
 REPORT="$ROOT/laporan-oneui.md"
-mkdir -p "$O" "$M"
+PW="$W/patch"; rm -rf "$PW"; mkdir -p "$O" "$M" "$PW"
 : > "$REPORT"
 log()  { echo "== $*"; echo "- $*" >> "$REPORT"; }
 warn() { echo "::warning::$*"; echo "- ⚠️ $*" >> "$REPORT"; }
@@ -166,6 +166,24 @@ if [[ -f "$PC" ]] && ! grep -q '^security\.fbe\.' "$PC"; then
   printf 'security.fbe. u:object_r:vold_prop:s0\n' >> "$PC"; log "property security.fbe. → vold_prop"
 fi
 grep -hE '^\s*import ' "$SR"/etc/ueventd.rc "$M"/system/ueventd.rc 2>/dev/null | awk '{print $2}' | sort -u > "$W/ueventd_imports.txt" || true
+# ---- modul jaringan BPF: One UI 8 menolak kernel 4.14 -> pakai milik crDroid 12.x (A16, vayu 4.14) ----
+CRD_IMG="$W/crd/img/system.img"
+if [[ -f "$CRD_IMG" ]]; then
+  to_raw "$CRD_IMG"
+  bash "$ROOT/scripts/oneui/bpf_fix.sh" "$M/system" "$CRD_IMG" "$PW/system" "$REPORT" || warn "perbaikan BPF gagal (lihat laporan)"
+  rm -f "$CRD_IMG"
+else
+  warn "system crDroid tidak ada → perbaikan BPF dilewati (One UI 8 akan reboot di kernel 4.14)"
+fi
+# ---- adbd: init.usb.rc Samsung memanggil /system/bin/adbd yang tidak ada ----
+SREL="${SR#"$M/system"/}"; [[ "$SR" == "$M/system" ]] && SREL="."
+if [[ ! -e "$SR/bin/adbd" && ! -L "$SR/bin/adbd" ]]; then
+  ln -s /apex/com.android.adbd/bin/adbd "$SR/bin/adbd"
+  setfattr -h -n security.selinux -v "$SYSLABEL" "$SR/bin/adbd" 2>/dev/null || true
+  echo "$SREL/bin/adbd|/apex/com.android.adbd/bin/adbd" >> "$PW/system.links"
+  log "adbd: symlink /system/bin/adbd → /apex/com.android.adbd/bin/adbd"
+fi
+bash "$ROOT/scripts/oneui/mkpatch.sh" stage "$PW" system "$M/system" | tee -a "$REPORT"
 umount "$M/system"
 repack_ext4 "$O/system.img"
 
@@ -222,29 +240,42 @@ ro.adb.secure=0
 persist.sys.usb.config=mtp,adb
 EOF
   CL=$(label_of "$(ls "$M"/vendor/etc/init/*.rc 2>/dev/null | head -n1 || true)"); CL="${CL:-u:object_r:vendor_configs_file:s0}"
+  BL=$(label_of "$(ls "$M"/vendor/bin/* 2>/dev/null | head -n1 || true)"); BL="${BL:-u:object_r:vendor_file:s0}"
+  grep -hE '\s/cache\s' "$M"/vendor/etc/fstab.* >> "$REPORT" 2>/dev/null || warn "fstab vendor tidak punya /cache → log jatuh ke /metadata"
+  cat > "$M/vendor/bin/vayu_bootlog.sh" <<'EOF'
+#!/system/bin/sh
+# Log boot port One UI: disalin tiap 2 detik ke /cache (tidak terenkripsi, bisa dibaca TWRP)
+D=/cache/oneui_log
+mountpoint -q /cache 2>/dev/null || D=/metadata/oneui_log
+mkdir -p $D
+for f in dmesg logcat; do [ -f $D/$f.txt ] && mv -f $D/$f.txt $D/${f}_sebelumnya.txt; done
+echo "boot: $(cat /proc/uptime) kernel: $(uname -r)" > $D/info.txt
+n=0
+while true; do
+  dmesg > $D/dmesg.tmp 2>&1 && mv -f $D/dmesg.tmp $D/dmesg.txt
+  logcat -d -b all -v threadtime -t 30000 > $D/logcat.tmp 2>/dev/null && mv -f $D/logcat.tmp $D/logcat.txt
+  [ $n -eq 5 ] && getprop > $D/props.txt
+  n=$((n+1)); sync; sleep 2
+done
+EOF
+  chmod 755 "$M/vendor/bin/vayu_bootlog.sh"; chown 0:2000 "$M/vendor/bin/vayu_bootlog.sh"
+  setfattr -n security.selinux -v "$BL" "$M/vendor/bin/vayu_bootlog.sh" || true
   cat > "$M/vendor/etc/init/vayu_bootlog.rc" <<'EOF'
-# Simpan log boot ke /data/local/tmp (mode debug port One UI)
-on post-fs-data
-    mkdir /data/local/tmp 0771 shell shell
+# Log boot port One UI (mode debug): mulai sedini mungkin, simpan ke /cache/oneui_log
+on post-fs
     start vayu_bootlog
-    start vayu_dmesg
 
-service vayu_bootlog /system/bin/logcat -b all -v threadtime -f /data/local/tmp/boot_log.txt -r 8192 -n 4
+service vayu_bootlog /system/bin/sh /vendor/bin/vayu_bootlog.sh
     user root
-    group root log
-    seclabel u:r:shell:s0
-    disabled
-    oneshot
-
-service vayu_dmesg /system/bin/sh -c "dmesg -w > /data/local/tmp/boot_dmesg.txt"
-    user root
-    group root
+    group root log system
     seclabel u:r:shell:s0
     disabled
     oneshot
 EOF
   setfattr -n security.selinux -v "$CL" "$M/vendor/etc/init/vayu_bootlog.rc" || true
-  log "mode debug: adb tanpa izin + log boot ke /data/local/tmp"
+  printf '%s\n' bin/vayu_bootlog.sh etc/init/vayu_bootlog.rc > "$PW/vendor.changed"
+  bash "$ROOT/scripts/oneui/mkpatch.sh" stage "$PW" vendor "$M/vendor" | tee -a "$REPORT"
+  log "mode debug: adb tanpa izin + log boot ke /cache/oneui_log (tiap 2 detik)"
 fi
 umount "$M/vendor"; repack_ext4 "$O/vendor.img"
 
@@ -335,6 +366,7 @@ if (( TOTAL > GRP )); then echo "::error::Total partisi melebihi super"; exit 1;
 UB="$W/base/update-binary"
 [[ -f "$UB" ]] || { echo "::error::update-binary MIUI tidak ada"; exit 1; }
 NAME="OneUI8_vayu_$(cat "$W/sam/build_id.txt" 2>/dev/null || echo x)"
+bash "$ROOT/scripts/oneui/mkpatch.sh" pack "$PW" "$O/${NAME}_patch1_bpf_log.zip" "One UI 8 vayu - patch 1 (BPF kernel 4.14 + log /cache + adbd)" | tee -a "$REPORT"
 ZARM="${TOOLS:-$HOME/tools}/zstd-arm64"
 [[ -x "$ZARM" ]] || { echo "::error::zstd arm64 tidak ada"; exit 1; }
 echo -e "\n## Paket super.img (untuk TWRP)" >> "$REPORT"; echo '```' >> "$REPORT"

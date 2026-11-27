@@ -18,6 +18,9 @@ on:
       base_url:
         description: "ROM MIUI vayu Android 11 (recovery zip, murni)"
         default: "https://bigota.d.miui.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip"
+      crdroid_url:
+        description: "ROM crDroid 12.x vayu (Android 16) - sumber modul jaringan BPF yang jalan di kernel 4.14"
+        default: "https://downloads.sourceforge.net/project/crdroid/vayu/12.x/crDroidAndroid-16.0-20260930-vayu-v12.12.zip"
       debug:
         description: "Mode debug (adb tanpa izin, SELinux permissive, log boot)"
         type: boolean
@@ -33,6 +36,7 @@ env:
   BASE_URL: ${{ inputs.base_url || 'https://bigota.d.miui.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip' }}
   BASE_MIRROR: https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip
   BASE_MD5: bddf74b11ebbfdf69c26e6b2764d07be
+  CRD_URL: ${{ inputs.crdroid_url || 'https://downloads.sourceforge.net/project/crdroid/vayu/12.x/crDroidAndroid-16.0-20260930-vayu-v12.12.zip' }}
   DEBUG: ${{ (github.event_name == 'push' || inputs.debug) && '1' || '0' }}
 
 jobs:
@@ -56,7 +60,8 @@ jobs:
           mkdir -p ~/tools
           curl -fsSL -o ~/tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
           curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
-          git clone -q --depth 1 https://github.com/xpirt/img2sdat ~/tools/img2sdat
+          PDG=$(curl -fsSL https://api.github.com/repos/ssut/payload-dumper-go/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if 'linux_amd64' in a['name']][0])") || true
+          curl -fsSL "$PDG" | sudo tar -xz -C /usr/local/bin payload-dumper-go || echo "::warning::payload-dumper-go gagal dipasang"
           # zstd statis arm64 untuk flasher super.img di TWRP (dikompilasi dengan zig)
           (
             set -e
@@ -149,6 +154,24 @@ jobs:
           bash scripts/oneui/sam_unpack.sh dl/sam/fw.zip work/sam
           df -h /
 
+      - name: Unduh & bongkar crDroid 12.x vayu (modul BPF untuk kernel 4.14)
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dl
+          TAG="sumber-crdroid-$(basename "$CRD_URL" .zip | tr -c 'A-Za-z0-9.\n-' '_' | cut -c1-60)"
+          if ! bash scripts/oneui/cache.sh get "$TAG" dl/crd.zip; then
+            curl -fL --retry 5 --retry-delay 5 -o dl/crd.zip "$CRD_URL"
+            unzip -tq dl/crd.zip >/dev/null || { echo "::error::zip crDroid rusak / bukan zip"; exit 1; }
+            bash scripts/oneui/cache.sh put "$TAG" dl/crd.zip "crDroid vayu $(basename "$CRD_URL")"
+          fi
+          SKIP_EXTRACT=1 bash scripts/unpack.sh dl/crd.zip work/crd
+          find work/crd/img -maxdepth 1 -type f ! -name 'system.img' -delete
+          rm -rf work/crd/zip
+          ls -lh work/crd/img
+          df -h /
+
       - name: Rakit
         run: |
           sudo -E env DEBUG=$DEBUG PATH="$PATH" TOOLS="$HOME/tools" bash scripts/oneui/build.sh
@@ -182,7 +205,10 @@ jobs:
           **Uji coba. Bisa bootloop.** Untuk TWRP, tanpa PC.
 
           1. Di TWRP: backup persist, modem, EFS + ROM sekarang (simpan di microSD/OTG kalau ada).
-          Cara pasang (tanpa PC, TWRP + ZArchiver):
+          SUDAH flash oneui-12 dan bootloop di logo POCO? Cukup unduh *_patch1_bpf_log.zip (kecil), TWRP -> Install -> zip itu -> Reboot System. Tidak perlu Format Data.
+          Log boot tersimpan di /cache/oneui_log/ (buka lewat TWRP > File Manager).
+
+          Cara pasang lengkap (tanpa PC, TWRP + ZArchiver):
           1. Unduh SEMUA *_super.7z.001, *_super.7z.002 dan *_flasher_superimg.zip ke SATU folder (sebaiknya microSD).
           2. ZArchiver: buka *_super.7z.001 -> Extract -> keluar super.img.zst (cek MD5 dengan super.img.zst.md5).
           3. TWRP -> Install -> pilih *_flasher_superimg.zip. Setelah selesai: Reboot -> Recovery.
