@@ -36,6 +36,11 @@ system)
            etc/init/cppreopts.rc etc/init/recovery-persist.rc; do
     [[ -e "$SR/$f" ]] && { rm -f "$SR/$f"; say "hapus /system/$f"; }
   done
+  # (1b) UprobeStats: NetBpfLoad menyerahkan ke uprobestatsbpfload, program uprobe ditolak kernel 4.14/4.19
+  #      (EPERM) -> bpfloader gagal -> reboot,bpfloader-failed (log vayu 2026-11-30, kedua kernel).
+  for f in "$SR"/apex/*uprobestats* "$SR"/system_ext/apex/*uprobestats*; do
+    [[ -e "$f" ]] && { rm -f "$f"; say "hapus ${f#"$SR"/} (bpfloader-failed di kernel 4.x)"; }
+  done
   # (2) Framework Samsung hanya menyatakan vendor-ndk 33 -> "Vndk version 30 is not supported",
   #     Build.isBuildConsistent() gagal ("internal problem" tiap boot, renoir boot 10).
   for MD in "$SR/system_ext/etc/vintf/manifest" "$SR/etc/vintf/manifest"; do
