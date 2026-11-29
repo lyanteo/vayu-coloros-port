@@ -40,7 +40,7 @@ done
 echo "# dummy" > "$F/META-INF/com/google/android/updater-script"
 cat > "$F/META-INF/com/google/android/update-binary" <<'EOF'
 #!/sbin/sh
-# Flasher One UI 8 vayu v6.1 (super + ramdisk + wipe metadata/data): ramdisk port ke boot terpasang (kernel tetap), lalu super.img.zst (di folder yang sama dengan zip ini) ke partisi super.
+# Flasher One UI 8 vayu v6.2 (super + ramdisk + wipe metadata/data): ramdisk port ke boot terpasang (kernel tetap), lalu super.img.zst (di folder yang sama dengan zip ini) ke partisi super.
 OUTFD="/proc/self/fd/$2"; ZIP="$3"
 ui_print() { echo "ui_print $1" >> "$OUTFD"; echo "ui_print" >> "$OUTFD"; }
 abort() { ui_print "GAGAL: $1"; exit 1; }
@@ -48,13 +48,25 @@ BB=$(command -v busybox || echo "")
 DEVNAME=$(getprop ro.product.device); [ -z "$DEVNAME" ] && DEVNAME=$(getprop ro.build.product)
 case "$DEVNAME" in vayu|bhima) ;; *) abort "zip ini khusus POCO X3 Pro (vayu), terdeteksi: $DEVNAME";; esac
 DIR=$(dirname "$ZIP"); SRC="$DIR/super.img.zst"
-[ -f "$SRC" ] || abort "super.img.zst tidak ada di $DIR (taruh satu folder dengan zip ini)"
+ui_print "Lokasi zip: $ZIP"
+if [ ! -f "$SRC" ]; then
+  # recovery kadang memberi path lain (/tmp, /sideload, /sdcard1 vs /external_sd): cari sendiri
+  for base in /external_sd /sdcard1 /storage/sdcard1 /mnt/media_rw /storage /usb_otg /usbstorage /sdcard /data/media/0; do
+    [ -d "$base" ] || continue
+    F=$(find "$base" -maxdepth 4 -name 'super.img.zst' -type f 2>/dev/null | head -n1)
+    [ -n "$F" ] && { SRC=$F; DIR=$(dirname "$F"); break; }
+  done
+fi
+[ -f "$SRC" ] || abort "super.img.zst tidak ditemukan. Cek namanya PERSIS super.img.zst (bukan .zst.zst / (1)) dan ada di microSD"
+SZS=$(ls -l "$SRC" | awk '{print $5}')
+ui_print "super.img.zst: $SRC ($SZS byte)"
+[ "${SZS:-0}" -gt 2000000000 ] || abort "super.img.zst terlalu kecil ($SZS byte) - unduhan/ekstrak belum lengkap"
 BLK=/dev/block/bootdevice/by-name
 [ -e "$BLK/super" ] || abort "partisi super tidak ditemukan"
 T=/tmp/oneui_flash; rm -rf $T; mkdir -p $T
 unzip -o "$ZIP" 'bin/*' 'img/*' -d $T >/dev/null 2>&1 || abort "gagal membuka zip"
 chmod 755 $T/bin/zstd $T/bin/rdswap 2>/dev/null
-ui_print "One UI 8 -> POCO X3 Pro (vayu) v6.1 - uji coba"
+ui_print "One UI 8 -> POCO X3 Pro (vayu) v6.2 - uji coba"
 ui_print "PERHATIAN: memori internal akan DIHAPUS (simpan file di microSD)"
 # (1) boot DULU: kalau gagal, super belum disentuh. boot: kernel & dtbo yang terpasang DIPERTAHANKAN, hanya ramdisk diganti ramdisk port (+ cmdline log)
 PRM=$(cat $T/img/cmdline_port.txt 2>/dev/null)
