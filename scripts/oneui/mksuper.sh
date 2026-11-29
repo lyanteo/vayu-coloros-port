@@ -40,7 +40,7 @@ done
 echo "# dummy" > "$F/META-INF/com/google/android/updater-script"
 cat > "$F/META-INF/com/google/android/update-binary" <<'EOF'
 #!/sbin/sh
-# Flasher One UI 8 -> vayu: tulis super.img.zst (di folder yang sama dengan zip ini) ke partisi super.
+# Flasher One UI 8 vayu v6.1 (super + ramdisk + wipe metadata/data): ramdisk port ke boot terpasang (kernel tetap), lalu super.img.zst (di folder yang sama dengan zip ini) ke partisi super.
 OUTFD="/proc/self/fd/$2"; ZIP="$3"
 ui_print() { echo "ui_print $1" >> "$OUTFD"; echo "ui_print" >> "$OUTFD"; }
 abort() { ui_print "GAGAL: $1"; exit 1; }
@@ -54,7 +54,8 @@ BLK=/dev/block/bootdevice/by-name
 T=/tmp/oneui_flash; rm -rf $T; mkdir -p $T
 unzip -o "$ZIP" 'bin/*' 'img/*' -d $T >/dev/null 2>&1 || abort "gagal membuka zip"
 chmod 755 $T/bin/zstd $T/bin/rdswap 2>/dev/null
-ui_print "One UI 8 -> POCO X3 Pro (vayu) - uji coba"
+ui_print "One UI 8 -> POCO X3 Pro (vayu) v6.1 - uji coba"
+ui_print "PERHATIAN: memori internal akan DIHAPUS (simpan file di microSD)"
 # (1) boot DULU: kalau gagal, super belum disentuh. boot: kernel & dtbo yang terpasang DIPERTAHANKAN, hanya ramdisk diganti ramdisk port (+ cmdline log)
 PRM=$(cat $T/img/cmdline_port.txt 2>/dev/null)
 if [ -f "$DIR/PAKAI_BOOT_PORT" ]; then
@@ -80,8 +81,33 @@ sync
 ui_print "Menulis vbmeta (verifikasi mati)..."
 [ -f $T/img/vbmeta.img ] && { dd if=$T/img/vbmeta.img of=$BLK/vbmeta bs=4M 2>/dev/null || abort "vbmeta"; }
 [ -f $T/img/vbmeta_system.img ] && { dd if=$T/img/vbmeta_system.img of=$BLK/vbmeta_system bs=4M 2>/dev/null || abort "vbmeta_system"; }
+# (3) wipe bersih: kunci enkripsi ROM lama di /metadata + /data (tanpa decrypt). Tanpa ini vold Samsung
+#     gagal membuka kunci lama -> "wiping data via recovery" -> bolak-balik logo POCO.
+if [ -f "$DIR/JANGAN_FORMAT" ]; then
+  ui_print "JANGAN_FORMAT ada: metadata & data TIDAK dihapus"
+else
+  ui_print "Menghapus kunci enkripsi lama (/metadata) dan /data..."
+  MD=$BLK/metadata; UD=$BLK/userdata
+  for m in /sdcard /storage/emulated /data/media /data /metadata; do umount -l $m 2>/dev/null; done
+  if [ -e $MD ]; then
+    dd if=/dev/zero of=$MD bs=1048576 count=16 2>/dev/null
+    if command -v mke2fs >/dev/null 2>&1 && mke2fs -F -t ext4 $MD >/dev/null 2>&1; then ui_print "  metadata: diformat ext4"
+    else ui_print "  metadata: dikosongkan (diformat saat boot)"; fi
+  fi
+  if [ -e $UD ]; then
+    dd if=/dev/zero of=$UD bs=1048576 count=64 2>/dev/null
+    SZ=$(blockdev --getsize64 $UD 2>/dev/null)
+    [ -n "$SZ" ] && dd if=/dev/zero of=$UD bs=1048576 seek=$(( SZ/1048576 - 16 )) count=16 2>/dev/null
+    OK=0
+    for t in make_f2fs mkfs.f2fs; do
+      command -v $t >/dev/null 2>&1 || continue
+      if $t -g android -f $UD >/dev/null 2>&1 || $t -f $UD >/dev/null 2>&1; then OK=1; ui_print "  data: diformat F2FS"; break; fi
+    done
+    [ $OK = 1 ] || ui_print "  data: dikosongkan (diformat One UI saat boot)"
+  fi
+fi
 sync; rm -rf $T
-ui_print "Selesai. WAJIB: Wipe > Format Data (ketik yes), lalu Reboot System."
+ui_print "Selesai. Langsung Reboot System (TIDAK perlu Format Data lagi)."
 ui_print "Kalau gagal boot: Power+Vol Atas -> TWRP -> Install ambil_log_oneui_vayu.zip"
 ui_print "Boot pertama 5-10 menit, JANGAN restart sebelum 3 menit."
 exit 0
