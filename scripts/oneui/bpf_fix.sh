@@ -63,7 +63,8 @@ echo "dipasang: $REL/apex/$(basename "$CRAPEX") ($(du -h "$CRAPEX" | cut -f1))" 
 # UprobeStats harus PASANGAN versi tethering: NetBpfLoad crDroid menyerahkan ke uprobestatsbpfload (wajib ada),
 # versi Samsung gagal di kernel 4.x -> reboot,bpfloader-failed (log vayu 2026-11-30).
 # + DnsResolver: netd Samsung butuh libnetd_resolv.so dari com.android.resolv versi pasangan (log 2026-11-30 #5)
-for MOD in uprobestats resolv; do
+# + CellBroadcast: anggota shared user android.uid.networkstack, harus satu sertifikat dengan Tethering crDroid
+for MOD in uprobestats resolv cellbroadcast; do
 CRUP=$(ls "$CR"/apex/com*.$MOD*.*apex 2>/dev/null | head -n1 || true)
 if [[ -n "$CRUP" ]]; then
   for f in "$SR"/apex/com*.$MOD*.*apex; do
@@ -103,6 +104,25 @@ for r in etc/init/bpfloader.rc etc/init/netbpfload.rc; do
     echo "$REL/$r" >> "$PATCH.delete"; rm -f "$SR/$r"; echo "dibuang: $REL/$r" >> "$REP"
   fi
 done
+# Shared user android.uid.networkstack: NetworkStackGoogle/CaptivePortalLoginGoogle Samsung beda tanda tangan
+# dengan Tethering crDroid -> PMS "Signature mismatch" -> system_server mati (log 2026-11-30 #6)
+for pair in priv-app:NetworkStack app:CaptivePortalLogin; do
+  dir=${pair%%:*}; n=${pair##*:}
+  [[ -f "$CR/$dir/$n/$n.apk" ]] || continue
+  for d in "$SR/$dir/${n}Google" "$SR/$dir/$n"; do
+    [[ -d "$d" ]] || continue
+    (cd "$SR" && find "${d#"$SR"/}" -type f) | sed "s|^|$REL/|" >> "$PATCH.delete"; rm -rf "$d"; echo "dibuang: ${d#"$ROOT"/}" >> "$REP"
+  done
+  L=$(lab "$SR/$dir"); L="${L:-u:object_r:system_file:s0}"
+  mkdir -p "$SR/$dir/$n"; cp -f "$CR/$dir/$n/$n.apk" "$SR/$dir/$n/"
+  setfattr -n security.selinux -v "$L" "$SR/$dir/$n"; setfattr -n security.selinux -v "$L" "$SR/$dir/$n/$n.apk"
+  echo "$REL/$dir/$n/$n.apk" >> "$PATCH.changed"; echo "dipasang: $REL/$dir/$n (crDroid)" >> "$REP"
+done
+if [[ -f "$CR/etc/permissions/com.android.networkstack.xml" ]]; then
+  cp -f "$CR/etc/permissions/com.android.networkstack.xml" "$SR/etc/permissions/"
+  setfattr -n security.selinux -v u:object_r:system_file:s0 "$SR/etc/permissions/com.android.networkstack.xml"
+  echo "$REL/etc/permissions/com.android.networkstack.xml" >> "$PATCH.changed"
+fi
 echo '```' >> "$REP"
 umount "$T/crd"; rm -rf "$T"
 exit 0
