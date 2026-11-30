@@ -78,6 +78,7 @@ jobs:
             # perekam log pra-init (ramdisk) + pengganti ramdisk di boot terpasang (zip TWRP)
             python3 -m ziglang cc -target aarch64-linux-musl -static -Os -s -o ~/tools/vayulog-arm64 scripts/oneui/vayulog.c
             python3 -m ziglang cc -target aarch64-linux-musl -static -Os -s -o ~/tools/rdswap-arm64 scripts/oneui/rdswap.c
+            python3 -m ziglang cc -target aarch64-linux-musl -static -Os -s -o ~/tools/bpfwrap-arm64 scripts/oneui/bpfwrap.c
             file ~/tools/vayulog-arm64 ~/tools/rdswap-arm64
           ) || echo "::warning::gagal membuat zstd arm64, varian super.img dilewati"
           chmod +x tools/bin/* scripts/*.sh scripts/oneui/*.sh

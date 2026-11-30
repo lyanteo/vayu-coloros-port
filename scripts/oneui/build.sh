@@ -179,12 +179,21 @@ fi
 grep -hE '^\s*import ' "$SR"/etc/ueventd.rc "$M"/system/ueventd.rc 2>/dev/null | awk '{print $2}' | sort -u > "$W/ueventd_imports.txt" || true
 # ---- modul jaringan BPF: One UI 8 menolak kernel 4.14 -> pakai milik crDroid 12.x (A16, vayu 4.14) ----
 CRD_IMG="$W/crd/img/system.img"
-if [[ -f "$CRD_IMG" ]]; then
+# 2026-11-30: TIDAK lagi dipakai default. Tethering crDroid (A16 QPR2) butuh kelas framework yang tidak ada di
+# One UI 8.0 -> ConnectivityService crash. Kernel E404 memalsukan uname 5.15, modul Samsung asli dipakai,
+# dan bpfloader Samsung dibungkus bpfwrap (gagal -> bpf.progs_loaded=1, boot lanjut). BPF_CRDROID=1 = cara lama.
+if [[ -x "${TOOLS:-}/bpfwrap-arm64" && -f "$SR/bin/bpfloader" && ! -f "$SR/bin/bpfloader.real" ]]; then
+  LB=$(getfattr -n security.selinux --only-values "$SR/bin/bpfloader" 2>/dev/null | tr -d '\0'); LB="${LB:-u:object_r:bpfloader_exec:s0}"
+  mv "$SR/bin/bpfloader" "$SR/bin/bpfloader.real"; cp "$TOOLS/bpfwrap-arm64" "$SR/bin/bpfloader"
+  chmod 755 "$SR/bin/bpfloader"; chown 0:2000 "$SR/bin/bpfloader" "$SR/bin/bpfloader.real"
+  setfattr -n security.selinux -v "$LB" "$SR/bin/bpfloader"; log "bpfloader Samsung dibungkus bpfwrap"
+fi
+if [[ "${BPF_CRDROID:-0}" == 1 && -f "$CRD_IMG" ]]; then
   to_raw "$CRD_IMG"
   bash "$ROOT/scripts/oneui/bpf_fix.sh" "$M/system" "$CRD_IMG" "$PW/system" "$REPORT" || warn "perbaikan BPF gagal (lihat laporan)"
   rm -f "$CRD_IMG"
 else
-  warn "system crDroid tidak ada → perbaikan BPF dilewati (One UI 8 akan reboot di kernel 4.14)"
+  log "modul jaringan: pakai milik Samsung asli"
 fi
 # ---- adbd: init.usb.rc Samsung memanggil /system/bin/adbd yang tidak ada ----
 SREL="${SR#"$M/system"/}"; [[ "$SR" == "$M/system" ]] && SREL="."
