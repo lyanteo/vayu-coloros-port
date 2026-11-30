@@ -44,6 +44,12 @@ jar[t:t+8]=bytes.fromhex('0900000003000100')  # try mencakup invoke applyRemoteL
 h=t+8
 if jar[h:h+5].hex()!='0101ef1407': sys.exit("handler setRemoteLock beda")
 jar[h+4]=0x0d                                 # handler RemoteException -> u13 (return-void)
+# DisplayManagerService lambda handleBrightnessAnimation: jangan buat token refresh rate "BrightnessAnim"
+# (passive mode / min limit). Panel vayu berkedip tiap ganti mode refresh rate saat slider kecerahan digeser.
+# sget-boolean v3, CoreRune.FW_VRR_REFRESH_RATE_TOKEN -> const/4 v3,0 ; nop
+BA=base+0x5f83e0+16+0x278
+if jar[BA:BA+8].hex()!='630381ab38036c00': sys.exit("handleBrightnessAnimation beda versi")
+jar[BA:BA+4]=bytes.fromhex('12030000')
 # checksum section dex yang berisi kode (section ke-2, offset 9874912)
 for off in (0,9874912):
     s=base+off; fs=struct.unpack('<I',jar[s+32:s+36])[0]
