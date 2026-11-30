@@ -60,6 +60,17 @@ cp "$CRAPEX" "$SR/apex/"; setfattr -n security.selinux -v "$APEX_LABEL" "$SR/ape
 echo "$REL/apex/$(basename "$CRAPEX")" >> "$PATCH.changed"
 echo "dipasang: $REL/apex/$(basename "$CRAPEX") ($(du -h "$CRAPEX" | cut -f1))" >> "$REP"
 
+# UprobeStats harus PASANGAN versi tethering: NetBpfLoad crDroid menyerahkan ke uprobestatsbpfload (wajib ada),
+# versi Samsung gagal di kernel 4.x -> reboot,bpfloader-failed (log vayu 2026-11-30).
+CRUP=$(ls "$CR"/apex/com*.uprobestats*.*apex 2>/dev/null | head -n1 || true)
+if [[ -n "$CRUP" ]]; then
+  for f in "$SR"/apex/com*.uprobestats*.*apex; do
+    [[ -e "$f" ]] || continue
+    echo "${f#"$ROOT"/}" >> "$PATCH.delete"; rm -f "$f"; echo "dibuang: ${f#"$ROOT"/}" >> "$REP"
+  done
+  cp "$CRUP" "$SR/apex/"; setfattr -n security.selinux -v "$APEX_LABEL" "$SR/apex/$(basename "$CRUP")"
+  echo "$REL/apex/$(basename "$CRUP")" >> "$PATCH.changed"; echo "dipasang: $REL/apex/$(basename "$CRUP")" >> "$REP"
+fi
 # bpfloader platform + rc-nya ikut crDroid supaya pasangan platform/mainline cocok
 for b in bin/bpfloader bin/netbpfload; do
   if [[ -f "$CR/$b" ]]; then
