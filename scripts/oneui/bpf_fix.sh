@@ -62,15 +62,18 @@ echo "dipasang: $REL/apex/$(basename "$CRAPEX") ($(du -h "$CRAPEX" | cut -f1))" 
 
 # UprobeStats harus PASANGAN versi tethering: NetBpfLoad crDroid menyerahkan ke uprobestatsbpfload (wajib ada),
 # versi Samsung gagal di kernel 4.x -> reboot,bpfloader-failed (log vayu 2026-11-30).
-CRUP=$(ls "$CR"/apex/com*.uprobestats*.*apex 2>/dev/null | head -n1 || true)
+# + DnsResolver: netd Samsung butuh libnetd_resolv.so dari com.android.resolv versi pasangan (log 2026-11-30 #5)
+for MOD in uprobestats resolv; do
+CRUP=$(ls "$CR"/apex/com*.$MOD*.*apex 2>/dev/null | head -n1 || true)
 if [[ -n "$CRUP" ]]; then
-  for f in "$SR"/apex/com*.uprobestats*.*apex; do
+  for f in "$SR"/apex/com*.$MOD*.*apex; do
     [[ -e "$f" ]] || continue
     echo "${f#"$ROOT"/}" >> "$PATCH.delete"; rm -f "$f"; echo "dibuang: ${f#"$ROOT"/}" >> "$REP"
   done
   cp "$CRUP" "$SR/apex/"; setfattr -n security.selinux -v "$APEX_LABEL" "$SR/apex/$(basename "$CRUP")"
   echo "$REL/apex/$(basename "$CRUP")" >> "$PATCH.changed"; echo "dipasang: $REL/apex/$(basename "$CRUP")" >> "$REP"
 fi
+done
 # /system/etc/bpf harus pasangan bpfloader crDroid (Rust): dengan file Samsung bpfloader exit 1 (log 2026-11-30 #3)
 if [[ -d "$CR/etc/bpf" ]]; then
   L=$(lab "$SR/etc/bpf"); L="${L:-u:object_r:system_file:s0}"
