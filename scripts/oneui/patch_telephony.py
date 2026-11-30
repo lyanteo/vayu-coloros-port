@@ -23,6 +23,13 @@ dex[B:B+4]=bytes.fromhex('29001b00')
 C=0x112030+16+0x8
 if dex[C:C+2]!=bytes.fromhex('1200'): sys.exit("isUiccApplicationsEnabled beda versi")
 dex[C:C+2]=bytes.fromhex('1210')
+# RILUtils.convertToHalDataProfileWithCid14: Samsung menyandikan cid ke profileId (cid<<11, mis. 12288)
+# untuk RIL Samsung. qcrild vayu membacanya sebagai profil modem OEM -> "ProfileId based Bringup" dengan
+# indeks profil sampah (228/433/24) -> INVALID_PROFILE_ID (235) -> data seluler tidak pernah tersambung.
+# Kembalikan perilaku AOSP: persistent ? getProfileId() : -1 (qcrild mencari profil berdasar APN).
+D=0x1629c8+16+0xe6
+if dex[D:D+24]!=bytes.fromhex('6e10250d02000a016e101d0d02000a027120612b21000a02'): sys.exit("WithCid14 beda versi")
+dex[D:D+24]=bytes.fromhex('55018101380107006e10250d02000a02280212f200000000')
 dex[12:32]=hashlib.sha1(dex[32:]).digest(); dex[8:12]=struct.pack('<I',zlib.adler32(bytes(dex[12:]))&0xffffffff)
 jar[data:data+len(dex)]=dex; crc=zlib.crc32(bytes(dex))&0xffffffff; jar[lh+14:lh+18]=struct.pack('<I',crc)
 e=jar.rfind(b'PK\x05\x06'); p=struct.unpack('<I',jar[e+16:e+20])[0]
