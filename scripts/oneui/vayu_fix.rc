@@ -1,0 +1,9 @@
+# vayu: perbaikan kepemilikan file data sistem (log 2026-11-30 #20).
+# /data/system/locksettings.db ditemukan milik root:root 0600 (kosong) -> system_server (uid system)
+# tidak bisa membukanya -> TrustManagerService crash di boot phase 500.
+on post-fs-data
+    chown system system /data/system/locksettings.db
+    chmod 0600 /data/system/locksettings.db
+    chown system system /data/system/locksettings.db-wal
+    chown system system /data/system/locksettings.db-shm
+    chown system system /data/system/locksettings.db-journal
