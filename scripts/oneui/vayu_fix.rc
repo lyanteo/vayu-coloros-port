@@ -35,3 +35,14 @@ on post-fs
 
 on property:sys.boot_completed=1
     start vayu_bcb_clear
+
+# Mode debug: logcat langsung ke file selama boot (lihat /system/bin/vayu_livelog.sh)
+service vayu_livelog /system/bin/sh /system/bin/vayu_livelog.sh
+    user root
+    group root log system
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+on post-fs-data
+    start vayu_livelog
