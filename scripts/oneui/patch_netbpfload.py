@@ -6,7 +6,7 @@
 import struct,sys
 src,dst=sys.argv[1],sys.argv[2]
 d=bytearray(open(src,'rb').read())
-P=[(0xa4d0,0x54000168,0x1400000b),(0x11a70,0x2b090108,0x52803288),(0x11a74,0x54002862,0x72a08268)]
+P=[(0x98b8,0x54002141,0xd503201f),(0xa4d0,0x54000168,0x1400000b),(0x11a70,0x2b090108,0x52803288),(0x11a74,0x54002862,0x72a08268)]
 for a,old,new in P:
     cur=struct.unpack('<I',d[a:a+4])[0]
     if cur!=old: sys.exit(f"netbpfload beda versi di {a:#x}: {cur:#x}")
