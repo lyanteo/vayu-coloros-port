@@ -1,0 +1,6 @@
+# vayu (kernel 4.19 E404): netbpfload Samsung 25Q2 menolak kernel < 5.4, dan uname palsu 5.15 dari kernel
+# membuatnya memilih program BPF versi 5.15 yang ditolak verifier 4.19. Salinan yang ditambal memakai
+# versi kernel asli 4.19 (program versi 4.19 dari Google) dan melewati syarat 25Q2 >= 5.4.
+# Dipasang sebelum trigger load-bpf-programs (antrian sesudah post-fs-data).
+on post-fs-data
+    mount none /system/bin/netbpfload_vayu /apex/com.android.tethering/bin/netbpfload bind
