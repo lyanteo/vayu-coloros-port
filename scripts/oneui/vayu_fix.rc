@@ -46,3 +46,7 @@ service vayu_livelog /system/bin/sh /system/bin/vayu_livelog.sh
 
 on post-fs-data
     start vayu_livelog
+
+# Mode debug: log qcrild (RILQ, termasuk modul data) ke logcat radio
+on post-fs-data
+    setprop persist.vendor.radio.adb_log_on 1

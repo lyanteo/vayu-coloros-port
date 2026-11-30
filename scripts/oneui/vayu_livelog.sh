@@ -19,4 +19,6 @@ done
 [ -f $D/logcat_live.txt ] && mv -f $D/logcat_live.txt $D/logcat_live_sebelumnya.txt
 [ -f $D/radio_live.txt ] && mv -f $D/radio_live.txt $D/radio_live_sebelumnya.txt
 /system/bin/logcat -b radio -v threadtime -f $D/radio_live.txt -r 8192 -n 2 &
+# HP sering dimatikan paksa (tombol) -> isi file yang belum di-flush jadi sampah. sync tiap 2 detik.
+( while true; do sync; sleep 2; done ) &
 exec /system/bin/logcat -b main,system,crash,events -v threadtime -f $D/logcat_live.txt -r 16384 -n 2
