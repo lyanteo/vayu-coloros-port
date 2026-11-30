@@ -71,6 +71,16 @@ if [[ -n "$CRUP" ]]; then
   cp "$CRUP" "$SR/apex/"; setfattr -n security.selinux -v "$APEX_LABEL" "$SR/apex/$(basename "$CRUP")"
   echo "$REL/apex/$(basename "$CRUP")" >> "$PATCH.changed"; echo "dipasang: $REL/apex/$(basename "$CRUP")" >> "$REP"
 fi
+# /system/etc/bpf harus pasangan bpfloader crDroid (Rust): dengan file Samsung bpfloader exit 1 (log 2026-11-30 #3)
+if [[ -d "$CR/etc/bpf" ]]; then
+  L=$(lab "$SR/etc/bpf"); L="${L:-u:object_r:system_file:s0}"
+  if [[ -d "$SR/etc/bpf" ]]; then
+    (cd "$SR" && find etc/bpf -type f) | sed "s|^|$REL/|" >> "$PATCH.delete"; rm -rf "$SR/etc/bpf"; echo "dibuang: $REL/etc/bpf (Samsung)" >> "$REP"
+  fi
+  cp -a "$CR/etc/bpf" "$SR/etc/bpf"; chown -R 0:0 "$SR/etc/bpf"
+  find "$SR/etc/bpf" -exec setfattr -n security.selinux -v "$L" {} \;
+  (cd "$SR" && find etc/bpf -type f) | sed "s|^|$REL/|" >> "$PATCH.changed"; echo "dipasang: $REL/etc/bpf (crDroid)" >> "$REP"
+fi
 # bpfloader platform + rc-nya ikut crDroid supaya pasangan platform/mainline cocok
 for b in bin/bpfloader bin/netbpfload; do
   if [[ -f "$CR/$b" ]]; then
