@@ -20,6 +20,30 @@ for co,new in P.items():
     a=base+co+16
     if jar[a:a+2].hex()!=EXP[co]: sys.exit(f"services.jar beda versi di {co:#x}: {jar[a:a+2].hex()}")
     jar[a:a+len(new)]=new
+# LockSettingsService.setKnoxGuard(I,RemoteLockInfo)Z -> return true tanpa mengunci
+SK=0x894f80
+a=base+SK+16
+if jar[a:a+6].hex()!='6e1012e50000': sys.exit("setKnoxGuard beda versi")
+jar[a:a+6]=bytes.fromhex('12100f000000')   # const/4 v0,1 ; return v0 ; nop
+# LockSettingsService.setRemoteLock(I,RemoteLockInfo)V: abaikan lockType 3 (KnoxGuard), sisanya tetap.
+SR=0x89d284; c=base+SR
+if jar[c:c+16+34].hex()!='03000300030001'+'00'+'374d8b0011000000'+'6e1012e500006e3002e510020e001b00061701001b01b1d7010071209c3a10000e00':
+    sys.exit("setRemoteLock beda versi")
+struct.pack_into('<H',jar,c,4)               # registers_size 3 -> 4 (param jadi v1..v3)
+jar[c+16:c+16+34]=bytes.fromhex(
+  '6e1012e50100'   # invoke-virtual {v1}, checkWritePermission
+  '5230a429'       # iget v0, v3, RemoteLockInfo.lockType
+  'd80000fd'       # add-int/lit8 v0, v0, -3
+  '38000600'       # if-eqz v0, +6 -> u13 (return)
+  '6e3002e52103'   # invoke-virtual {v1,v2,v3}, applyRemoteLock
+  '0e00' '0e00'    # return-void ; return-void
+  '000000000000')  # nop x3
+t=c+16+34+2                                  # try_item (insns ganjil -> padding 2 byte)
+if jar[t:t+8].hex()!='0300000003000100': sys.exit("try setRemoteLock beda")
+jar[t:t+8]=bytes.fromhex('0900000003000100')  # try mencakup invoke applyRemoteLock (u9..u11)
+h=t+8
+if jar[h:h+5].hex()!='0101ef1407': sys.exit("handler setRemoteLock beda")
+jar[h+4]=0x0d                                 # handler RemoteException -> u13 (return-void)
 # checksum section dex yang berisi kode (section ke-2, offset 9874912)
 for off in (0,9874912):
     s=base+off; fs=struct.unpack('<I',jar[s+32:s+36])[0]
