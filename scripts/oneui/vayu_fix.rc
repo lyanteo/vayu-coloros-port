@@ -14,3 +14,24 @@ on post-fs-data
 on post-fs-data
     chown root root /proc/sysrq-trigger
     chmod 0200 /proc/sysrq-trigger
+
+# Mode debug: boot gagal -> otomatis ke recovery (lihat /system/bin/vayu_bcb.sh)
+service vayu_bcb_arm /system/bin/sh /system/bin/vayu_bcb.sh arm
+    user root
+    group root system
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+service vayu_bcb_clear /system/bin/sh /system/bin/vayu_bcb.sh clear
+    user root
+    group root system
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+on post-fs
+    start vayu_bcb_arm
+
+on property:sys.boot_completed=1
+    start vayu_bcb_clear

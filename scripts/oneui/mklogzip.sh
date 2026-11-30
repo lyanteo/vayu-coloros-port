@@ -10,7 +10,7 @@ OUTFD="/proc/self/fd/$2"
 ui_print() { echo "ui_print $1" >> "$OUTFD"; echo "ui_print" >> "$OUTFD"; }
 STAMP=$(date +%Y%m%d-%H%M%S 2>/dev/null || echo log)
 T=/tmp/oneui_log_$STAMP; rm -rf $T; mkdir -p $T
-ui_print "Mengambil log boot One UI ... (pengambil log v2)"
+ui_print "Mengambil log boot One UI ... (pengambil log v3)"
 # 1) log sangat awal di blok mentah cache (offset 32 MiB)
 B=/dev/block/bootdevice/by-name/cache
 if [ -e $B ]; then
@@ -54,6 +54,9 @@ for d in /sdcard /data/media/0 /external_sd /sdcard1 /usb_otg; do
   fi
 done
 [ $OK = 1 ] || ui_print "GAGAL menyimpan: penyimpanan tidak bisa ditulis (data terenkripsi?)"
+# 5) hapus perintah "boot-recovery" di misc (mode auto-recovery patch 6.16) supaya Reboot System ke One UI
+MI=/dev/block/bootdevice/by-name/misc
+[ -e $MI ] && dd if=/dev/zero of=$MI bs=832 count=1 conv=notrunc 2>/dev/null && ui_print "  + misc dibersihkan (Reboot System -> One UI)"
 ui_print "Selesai. Kirim isi folder itu."
 exit 0
 EOF
