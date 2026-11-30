@@ -50,6 +50,12 @@ jar[h+4]=0x0d                                 # handler RemoteException -> u13 (
 BA=base+0x5f83e0+16+0x278
 if jar[BA:BA+8].hex()!='630381ab38036c00': sys.exit("handleBrightnessAnimation beda versi")
 jar[BA:BA+4]=bytes.fromhex('12030000')
+# LocalDisplayAdapter$BacklightAdapter.setBacklight: Samsung mengirim nilai >255 (backlight sampai 1.9 = HBM) langsung
+# sebagai "color" ke HAL lampu. HAL lampu MIUI membaca warna RGB -> nilai >255 jadi hampir gelap -> kedip/tetap redup.
+# Ganti: if (v>255) lewati -> if (v<=255) lanjut, selain itu v=255 (clamp) lalu susun warna seperti biasa.
+BL=base+0x618f9c+16
+if jar[BL+0x5a:BL+0x66].hex()!='1305ff0036540d00d544ff00': sys.exit("setBacklight beda versi")
+jar[BL+0x5e:BL+0x66]=bytes.fromhex('3754030001540000')   # if-le v4,v5,+3 ; move v4,v5 ; nop
 # checksum section dex yang berisi kode (section ke-2, offset 9874912)
 for off in (0,9874912):
     s=base+off; fs=struct.unpack('<I',jar[s+32:s+36])[0]
