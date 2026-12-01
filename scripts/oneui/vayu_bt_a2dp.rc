@@ -1,0 +1,5 @@
+# vayu 6.48: paksa A2DP software (offload dimatikan) supaya Bluetooth tidak crash-loop
+#  saat TWS memutar audio. Stack Samsung butuh HAL offload yg tak ada di vendor MIUI
+#  -> btif_a2dp_audio_interface btAudio NULL -> FATAL -> BT mati-nyala sendiri.
+on post-fs-data
+    setprop persist.bluetooth.a2dp_offload.disabled true
