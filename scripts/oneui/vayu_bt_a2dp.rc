@@ -3,3 +3,4 @@
 #  -> btif_a2dp_audio_interface btAudio NULL -> FATAL -> BT mati-nyala sendiri.
 on post-fs-data
     setprop persist.bluetooth.a2dp_offload.disabled true
+    setprop persist.bluetooth.samsung.a2dp_offload.cap ""
