@@ -1,0 +1,5 @@
+# vayu: modul "deteksi lensa kotor" MIUI (libcamera_dirty.so) crash di provider kamera saat mode video
+# (SIGSEGV baca di luar buffer). crDroid vayu tidak membawa lib ini dan kamera tetap jalan, jadi lib
+# dibuat tidak bisa dimuat dengan bind-mount file kosong di atasnya.
+on post-fs
+    mount none /system/etc/vayu_kosong /vendor/lib64/libcamera_dirty.so bind
