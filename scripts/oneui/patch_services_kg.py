@@ -56,6 +56,17 @@ jar[BA:BA+4]=bytes.fromhex('12030000')
 BL=base+0x618f9c+16
 if jar[BL+0x5a:BL+0x66].hex()!='1305ff0036540d00d544ff00': sys.exit("setBacklight beda versi")
 jar[BL+0x5e:BL+0x66]=bytes.fromhex('3754030001540000')   # if-le v4,v5,+3 ; move v4,v5 ; nop
+# Jalur HAL lampu MIUI memotong nilai jadi 8-bit (gigi gergaji, terang-redup tiap geser). Lewati HAL:
+# tulis nilai 12-bit (v<<4) ke properti debug.tracing.screen_brightness; init (vayu_bl.rc) menuliskannya
+# langsung ke /sys/class/backlight/panel0-backlight/brightness.
+if jar[BL+0x66:BL+0x82].hex()!='e0050410150600ffb665e0060408b665b65412056e55b2db43551e03': sys.exit("setBacklight(2) beda versi")
+jar[BL+0x66:BL+0x80]=bytes.fromhex(
+    'e0040404'          # shl-int/lit8 v4, v4, 4
+    '71109df40400'      # invoke-static {v4}, Integer.toString(I)
+    '0c04'              # move-result-object v4
+    '1b05b3c10100'      # const-string/jumbo v5, "debug.tracing.screen_brightness"
+    '71208b334500'      # invoke-static {v5, v4}, SystemProperties.set
+    '0000')             # nop
 # checksum section dex yang berisi kode (section ke-2, offset 9874912)
 for off in (0,9874912):
     s=base+off; fs=struct.unpack('<I',jar[s+32:s+36])[0]
