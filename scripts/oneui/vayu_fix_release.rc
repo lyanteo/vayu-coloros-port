@@ -1,0 +1,10 @@
+# vayu: perbaikan kepemilikan file data sistem.
+# /data/system/locksettings.db bisa milik root:root 0600 -> system_server tidak bisa membukanya
+# -> TrustManagerService crash di boot phase 500.
+on post-fs-data
+    chown system system /data/system/locksettings.db
+    chmod 0600 /data/system/locksettings.db
+    chown system system /data/system/locksettings.db-wal
+    chown system system /data/system/locksettings.db-shm
+    chown system system /data/system/locksettings.db-journal
+    setprop persist.vendor.radio.adb_log_on 0
