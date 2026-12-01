@@ -1,0 +1,9 @@
+service vayu_bltest /system/bin/sh /system/bin/vayu_bltest.sh
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start vayu_bltest
