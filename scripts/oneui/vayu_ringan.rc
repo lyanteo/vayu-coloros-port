@@ -1,0 +1,17 @@
+# vayu 6.46: hentikan layanan yang crash/restart terus dan tidak berguna di HP ini.
+#  vendor.atfwd          : AT forwarding Qualcomm, crash-restart terus (tidak dipakai)
+#  ss_conn_daemon2_service: DeX on PC / Samsung Flow, keluar lalu restart tiap beberapa detik
+#  vendor.fps_hal        : HAL sidik jari MIUI, crash (SIGSEGV) karena sensor sidik jari rusak/putus
+# "stop" dari init = tidak di-restart lagi sampai reboot berikutnya.
+on property:init.svc.vendor.atfwd=running
+    stop vendor.atfwd
+on property:init.svc.vendor.atfwd=restarting
+    stop vendor.atfwd
+on property:init.svc.ss_conn_daemon2_service=running
+    stop ss_conn_daemon2_service
+on property:init.svc.ss_conn_daemon2_service=restarting
+    stop ss_conn_daemon2_service
+on property:init.svc.vendor.fps_hal=running
+    stop vendor.fps_hal
+on property:init.svc.vendor.fps_hal=restarting
+    stop vendor.fps_hal
