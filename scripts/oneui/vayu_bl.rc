@@ -1,0 +1,8 @@
+# vayu: HAL lampu MIUI (lights.msmnile.so) menulis nilai 12-bit (0..4095) ke /sys/class/leds/lcd-backlight/brightness
+# (karena brightness_clone tidak ada di kernel E404). Node LED itu hanya 8-bit -> nilai terpotong (x & 0xff)
+# -> lampu layar terang-redup berulang tiap geser sedikit. Arahkan node LED ke node backlight 12-bit yang benar.
+on early-boot
+    mount none /sys/class/backlight/panel0-backlight/brightness /sys/class/leds/lcd-backlight/brightness bind
+
+on property:sys.boot_completed=1
+    mount none /sys/class/backlight/panel0-backlight/brightness /sys/class/leds/lcd-backlight/brightness bind
