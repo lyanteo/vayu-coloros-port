@@ -1,0 +1,12 @@
+<manifest version="1.0" type="device">
+    <!-- vayu-657: provider audio BT Samsung (A2DP software) -->
+    <hal format="hidl">
+        <name>vendor.samsung.hardware.bluetooth.audio</name>
+        <transport>hwbinder</transport>
+        <version>2.1</version>
+        <interface>
+            <name>ISehBluetoothAudioProvidersFactory</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+</manifest>
