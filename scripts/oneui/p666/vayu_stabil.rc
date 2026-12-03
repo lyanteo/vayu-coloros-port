@@ -1,0 +1,4 @@
+# vayu 6.66: daemon diagnostik baterai Samsung "heatmap" butuh partisi /efs (tidak ada di vayu)
+# -> gagal & mengulang ~2x/detik. Dimatikan setiap kali init menjalankannya.
+on property:init.svc.heatmap=running
+    stop heatmap
