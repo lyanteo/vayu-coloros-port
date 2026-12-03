@@ -1,0 +1,9 @@
+# vayu 6.55: layanan pengganti HAL Samsung vendor.samsung.hardware.bluetooth.ISehBluetooth/default.
+#  Tanpa ini BluetoothManagerService (APEX com.android.bt) menunggu HAL itu selamanya
+#  (ServiceManager.waitForService) -> nyala/sambung Bluetooth macet -> BT mati sendiri.
+service vayu_sehbt /system/bin/app_process64 /system/bin com.vayu.sehbt.Main
+    class main
+    user system
+    group system
+    seclabel u:r:shell:s0
+    setenv CLASSPATH /system/framework/vayu-sehbt.jar
