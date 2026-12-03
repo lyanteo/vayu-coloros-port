@@ -1,0 +1,12 @@
+<manifest version="1.0" type="device">
+    <!-- vayu-659: interface offload A2DP lama Samsung (dipanggil stack BT Samsung) -->
+    <hal format="hidl">
+        <name>vendor.samsung.hardware.bluetooth.a2dp</name>
+        <transport>hwbinder</transport>
+        <version>1.0</version>
+        <interface>
+            <name>ISehBluetoothAudioOffload</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+</manifest>
