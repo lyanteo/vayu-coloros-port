@@ -1,6 +1,8 @@
-# vayu 6.48: paksa A2DP software (offload dimatikan) supaya Bluetooth tidak crash-loop
-#  saat TWS memutar audio. Stack Samsung butuh HAL offload yg tak ada di vendor MIUI
-#  -> btif_a2dp_audio_interface btAudio NULL -> FATAL -> BT mati-nyala sendiri.
-on post-fs-data
+# vayu 6.56: paksa A2DP software (offload mati) supaya Bluetooth tidak mati sendiri saat TWS tersambung.
+#  Properti persist baru dimuat SETELAH post-fs-data, dan init.qcom.rc vendor menyetel ulang ke false,
+#  jadi nilai dijaga lewat pemicu properti (setiap kali jadi false -> dikembalikan ke true).
+on property:persist.bluetooth.a2dp_offload.disabled=false
+    setprop persist.bluetooth.a2dp_offload.disabled true
+on property:sys.boot_completed=1
     setprop persist.bluetooth.a2dp_offload.disabled true
     setprop persist.bluetooth.samsung.a2dp_offload.cap ""
