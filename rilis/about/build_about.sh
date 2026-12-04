@@ -28,25 +28,25 @@ $D8 --min-api 30 --lib $AJ --output d5 $(find cls -name '*.class')
 mv d5/classes.dex classes5.dex
 # 3) manifest + 4) rakit APK
 python3 $A/mk_manifest.py AndroidManifest.xml AM.new.xml
-python3 $A/rebuild2.py SecSettings.apk ss673.apk classes4.dex=classes4.new.dex classes5.dex=classes5.dex AndroidManifest.xml=AM.new.xml res/layout/sec_homepage_preference.xml=$R/row671.xml
+python3 $A/rebuild2.py SecSettings.apk ss674.apk classes4.dex=classes4.new.dex classes5.dex=classes5.dex AndroidManifest.xml=AM.new.xml res/layout/sec_homepage_preference.xml=$R/row671.xml
 python3 $R/rebuild_apk.py SecSettings.apk ss671.apk res/layout/sec_homepage_preference.xml=$R/row671.xml
-python3 -c "import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print('zip ok',len(z.namelist()))" ss673.apk
+python3 -c "import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print('zip ok',len(z.namelist()))" ss674.apk
 NCUT=$(python3 - <<'PY'
 import struct
 d=open('SecSettings.apk','rb').read(); e=d.rfind(b'PK\x05\x06'); cd=struct.unpack('<I',d[e+16:e+20])[0]
 bsz=struct.unpack('<Q',d[cd-24:cd-16])[0]; print(cd-(bsz+8))
 PY
 )
-for f in ss673.apk ss671.apk; do python3 -c "import sys;a=open('SecSettings.apk','rb').read(int(sys.argv[1]));b=open(sys.argv[2],'rb').read(int(sys.argv[1]));assert a==b" $NCUT $f; done
-tail -c +$((NCUT+1)) SecSettings.apk > ss_ekor_asli.bin; tail -c +$((NCUT+1)) ss673.apk > ss_ekor_baru.bin
-SA=$(md5sum < SecSettings.apk | cut -c1-32); SB=$(md5sum < ss673.apk | cut -c1-32); S1=$(md5sum < ss671.apk | cut -c1-32)
+for f in ss674.apk ss671.apk; do python3 -c "import sys;a=open('SecSettings.apk','rb').read(int(sys.argv[1]));b=open(sys.argv[2],'rb').read(int(sys.argv[1]));assert a==b" $NCUT $f; done
+tail -c +$((NCUT+1)) SecSettings.apk > ss_ekor_asli.bin; tail -c +$((NCUT+1)) ss674.apk > ss_ekor_baru.bin
+SA=$(md5sum < SecSettings.apk | cut -c1-32); SB=$(md5sum < ss674.apk | cut -c1-32); S1=$(md5sum < ss671.apk | cut -c1-32)
 echo "NCUT=$NCUT asli=$SA 671=$S1 673=$SB ekor=$(stat -c%s ss_ekor_baru.bin)"
 for m in pasang batal; do
   Z=$W/z_$m; rm -rf $Z; mkdir -p $Z/META-INF/com/google/android $Z/vayu
-  { echo '#!/sbin/sh'; echo "MODE=\${MODE:-$m}"; cat $R/ub/common.sh $R/ub/u673.sh; } | sed "s/@SS_ASLI@/$SA/;s/@SS_BARU@/$SB/;s/@SS_B671@/$S1/;s/@SS_NCUT@/$NCUT/" > $Z/META-INF/com/google/android/update-binary
+  { echo '#!/sbin/sh'; echo "MODE=\${MODE:-$m}"; cat $R/ub/common.sh $R/ub/u674.sh; } | sed "s/@SS_ASLI@/$SA/;s/@SS_BARU@/$SB/;s/@SS_B671@/$S1/;s/@SS_NCUT@/$NCUT/" > $Z/META-INF/com/google/android/update-binary
   echo '#MAGISK' > $Z/META-INF/com/google/android/updater-script
   cp ss_ekor_asli.bin ss_ekor_baru.bin $Z/vayu/
-  n=OneUI8_vayu_patch6.73_about_banner.zip; [ $m = batal ] && n=pembatal_6.73_about_banner.zip
+  n=OneUI8_vayu_patch6.74_about_banner.zip; [ $m = batal ] && n=pembatal_6.74_about_banner.zip
   (cd $Z && zip -q -r -9 $OUT/$n .)
 done
 ls -l $OUT; md5sum $OUT/*.zip

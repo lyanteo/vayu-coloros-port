@@ -192,18 +192,55 @@ public final class ColorAbout {
             if (d == null) return null;
             int w = d.getIntrinsicWidth(), h = d.getIntrinsicHeight();
             if (w <= 0 || h <= 0) { w = 1080; h = 2400; }
-            int sw = 36, sh = Math.max(1, Math.round(sw * (float) h / w));
-            Bitmap small = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
-            Canvas cv = new Canvas(small);
-            d.setBounds(0, 0, sw, sh);
-            d.draw(cv);
-            // beberapa kali naik-turun skala = blur halus yang murah
-            Bitmap a = Bitmap.createScaledBitmap(small, sw * 3, sh * 3, true);
-            Bitmap b = Bitmap.createScaledBitmap(a, sw, sh, true);
-            return Bitmap.createScaledBitmap(b, sw * 14, sh * 14, true);
+            // turun bertahap (filter) supaya tidak kotak-kotak
+            Bitmap big = Bitmap.createBitmap(w / 2 > 0 ? w / 2 : 1, h / 2 > 0 ? h / 2 : 1, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, big.getWidth(), big.getHeight());
+            d.draw(new Canvas(big));
+            int sw = 240, sh = Math.max(1, Math.round(sw * (float) h / w));
+            Bitmap small = Bitmap.createScaledBitmap(big, sw, sh, true);
+            if (small != big) big.recycle();
+            if (!small.isMutable() || small.getConfig() != Bitmap.Config.ARGB_8888)
+                small = small.copy(Bitmap.Config.ARGB_8888, true);
+            int[] px = new int[sw * sh];
+            small.getPixels(px, 0, sw, 0, 0, sw, sh);
+            for (int i = 0; i < 3; i++) { boxH(px, sw, sh, 10); boxV(px, sw, sh, 10); }
+            small.setPixels(px, 0, sw, 0, 0, sw, sh);
+            return small;
         } catch (Throwable t) {
             Log.w(TAG, "wallpaper tidak bisa dibaca, pakai gradien", t);
             return null;
+        }
+    }
+
+    private static void boxH(int[] p, int w, int h, int r) {
+        int[] row = new int[w]; int n = r * 2 + 1;
+        for (int y = 0; y < h; y++) {
+            int o = y * w, sa = 0, sr = 0, sg = 0, sb = 0;
+            for (int k = -r; k <= r; k++) { int c = p[o + Math.min(w - 1, Math.max(0, k))];
+                sa += c >>> 24; sr += (c >> 16) & 255; sg += (c >> 8) & 255; sb += c & 255; }
+            for (int x = 0; x < w; x++) {
+                row[x] = ((sa / n) << 24) | ((sr / n) << 16) | ((sg / n) << 8) | (sb / n);
+                int c1 = p[o + Math.min(w - 1, x + r + 1)], c0 = p[o + Math.max(0, x - r)];
+                sa += (c1 >>> 24) - (c0 >>> 24); sr += ((c1 >> 16) & 255) - ((c0 >> 16) & 255);
+                sg += ((c1 >> 8) & 255) - ((c0 >> 8) & 255); sb += (c1 & 255) - (c0 & 255);
+            }
+            System.arraycopy(row, 0, p, o, w);
+        }
+    }
+
+    private static void boxV(int[] p, int w, int h, int r) {
+        int[] col = new int[h]; int n = r * 2 + 1;
+        for (int x = 0; x < w; x++) {
+            int sa = 0, sr = 0, sg = 0, sb = 0;
+            for (int k = -r; k <= r; k++) { int c = p[Math.min(h - 1, Math.max(0, k)) * w + x];
+                sa += c >>> 24; sr += (c >> 16) & 255; sg += (c >> 8) & 255; sb += c & 255; }
+            for (int y = 0; y < h; y++) {
+                col[y] = ((sa / n) << 24) | ((sr / n) << 16) | ((sg / n) << 8) | (sb / n);
+                int c1 = p[Math.min(h - 1, y + r + 1) * w + x], c0 = p[Math.max(0, y - r) * w + x];
+                sa += (c1 >>> 24) - (c0 >>> 24); sr += ((c1 >> 16) & 255) - ((c0 >> 16) & 255);
+                sg += ((c1 >> 8) & 255) - ((c0 >> 8) & 255); sb += (c1 & 255) - (c0 & 255);
+            }
+            for (int y = 0; y < h; y++) p[y * w + x] = col[y];
         }
     }
 
