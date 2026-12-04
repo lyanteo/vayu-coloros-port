@@ -28,8 +28,9 @@ echo "Instrumentation di $DX ($SD)"; grep -qx "$DX SAMA" fw_cek.txt || { echo ":
 python3 - "$IS" <<'PY'
 import sys,re
 p=sys.argv[1]; s=open(p).read()
-sig='.method public newApplication(Ljava/lang/ClassLoader;Ljava/lang/String;Landroid/content/Context;)Landroid/app/Application;'
-a=s.index(sig); b=s.index('.end method',a); m=s[a:b]
+mm=re.search(r'\n\.method [^\n]*newApplication\(Ljava/lang/ClassLoader;Ljava/lang/String;Landroid/content/Context;\)Landroid/app/Application;\n',s)
+if not mm: print([l for l in s.split('\n') if 'newApplication' in l]); sys.exit(1)
+print(mm.group(0).strip()); a=mm.start()+1; b=s.index('.end method',a); m=s[a:b]
 lines=m.split('\n'); 
 for i,l in enumerate(lines):
     if re.match(r'^    [a-z]',l) and not l.strip().startswith('.'): break
