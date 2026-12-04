@@ -76,6 +76,11 @@ public class IslandView extends View {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow(); if (glass) makeBlur();
         try {
+            getContext().getSystemService(WindowManager.class).addCrossWindowBlurEnabledListener(getContext().getMainExecutor(),
+                new java.util.function.Consumer<Boolean>() { public void accept(Boolean on) {
+                    if (!on) blur = null; else if (glass) makeBlur(); invalidate(); } });
+        } catch (Throwable t) { }
+        try {
             final Class<?> L = Class.forName("android.view.ViewTreeObserver$OnComputeInternalInsetsListener");
             Object px = java.lang.reflect.Proxy.newProxyInstance(L.getClassLoader(), new Class[]{L}, new java.lang.reflect.InvocationHandler() {
                 public Object invoke(Object o, Method m, Object[] args) throws Throwable {

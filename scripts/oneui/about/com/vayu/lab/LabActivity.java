@@ -158,6 +158,13 @@ public class LabActivity extends Activity {
         root.addView(c3);
 
         root.addView(header("Sistem"));
+        LinearLayout c4 = cardBox();
+        final Switch bl = new Switch(this); bl.setChecked(android.provider.Settings.Global.getInt(cr, "disable_window_blurs", 0) == 0);
+        bl.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                try { android.provider.Settings.Global.putInt(cr, "disable_window_blurs", on ? 0 : 1); } catch (Throwable t) { Toast.makeText(LabActivity.this, "Gagal: " + t, Toast.LENGTH_LONG).show(); } } });
+        c4.addView(row("Efek blur", "Blur di panel notifikasi, island Kaca, dll. Matikan untuk hemat baterai/GPU", bl, null));
+        root.addView(c4);
         LinearLayout c2 = cardBox();
         final Switch dg = new Switch(this); dg.setChecked("1".equals(prop(DG, "0")));
         dg.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
