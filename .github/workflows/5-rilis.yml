@@ -1,0 +1,98 @@
+name: 5 - Paket rilis vayu (patch 6.58-6.71 + SCPM)
+
+on:
+  push:
+    branches: [rilis]
+    paths: [".github/workflows/5-rilis.yml", "rilis/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rilis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VER: "6.71"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kosongkan ruang & alat
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq android-sdk-libsparse-utils lz4 erofs-utils zip >/dev/null
+          df -h /
+
+      - name: Unduh firmware (cache Release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /mnt/w/fw && sudo chown -R $USER /mnt/w || mkdir -p $HOME/w/fw
+          D=/mnt/w; [ -w /mnt/w ] || D=$HOME/w; echo "D=$D" >> $GITHUB_ENV
+          gh release download sumber-sam-SM-G990B-G990BXXSLIZH2 -R "${{ github.repository }}" -D $D/fw -p 'fw.zip.part*'
+          df -h / /mnt || true
+
+      - name: Ambil super.img dari AP
+        run: |
+          cd $D
+          python3 - <<'PY'
+          import glob, io, os, tarfile, zipfile, shutil
+          parts = sorted(glob.glob('fw/fw.zip.part*')); sizes = [os.path.getsize(p) for p in parts]
+          class Multi(io.RawIOBase):
+              def __init__(s): s.pos = 0; s.total = sum(sizes); s.fh = [open(p, 'rb') for p in parts]
+              def seekable(s): return True
+              def readable(s): return True
+              def tell(s): return s.pos
+              def seek(s, off, wh=0):
+                  s.pos = off if wh == 0 else (s.pos + off if wh == 1 else s.total + off); return s.pos
+              def readinto(s, b):
+                  n = len(b); got = 0; p = s.pos
+                  for f, sz in zip(s.fh, sizes):
+                      if p >= sz: p -= sz; continue
+                      f.seek(p); d = f.read(min(n - got, sz - p)); b[got:got+len(d)] = d; got += len(d); p = 0
+                      if got >= n: break
+                  s.pos += got; return got
+          z = zipfile.ZipFile(io.BufferedReader(Multi(), 1 << 20))
+          ap = [n for n in z.namelist() if os.path.basename(n).startswith('AP_')][0]; print('AP:', ap)
+          with z.open(ap) as fz, tarfile.open(fileobj=fz, mode='r|') as t:
+              for m in t:
+                  if m.name.startswith('super.img'):
+                      print('ambil', m.name, m.size)
+                      with t.extractfile(m) as src, open(m.name, 'wb') as dst: shutil.copyfileobj(src, dst, 1 << 22)
+                      break
+          PY
+          rm -rf fw; ls -l
+          [ -f super.img.lz4 ] && lz4 -d -q --rm super.img.lz4 super.img
+          if file super.img | grep -qi sparse; then simg2img super.img super.raw && rm super.img && mv super.raw super.img; fi
+          mkdir -p img && $GITHUB_WORKSPACE/tools/bin/lpunpack --partition=system super.img img/ && rm -f super.img
+          ls -l img; df -h / /mnt || true
+
+      - name: Ambil file asli dari system
+        run: |
+          cd $D; mkdir -p m rw/scpm
+          if [ "$(od -An -tx1 -j1024 -N4 img/system.img | tr -d ' \n')" = e2e1f5e0 ]; then sudo mount -t erofs -o loop,ro img/system.img m; else sudo mount -o loop,ro img/system.img m; fi
+          S=m/system; [ -d $S/apex ] || S=m
+          sudo md5sum $S/priv-app/SecSettings/SecSettings.apk $S/framework/services.jar $S/framework/telephony-common.jar
+          sudo cp $S/priv-app/SecSettings/SecSettings.apk rw/SecSettings.apk
+          ls -d $S/priv-app/*[Cc]loud* $S/app/*[Cc]loud* 2>/dev/null || true
+          ( cd $S && sudo find priv-app/SamsungCloudClient -type f ) > rw/scpm.list.1 || true
+          ( cd $S && sudo grep -rlE 'com\.samsung\.android\.scloud' etc/permissions etc/sysconfig etc/default-permissions 2>/dev/null ) >> rw/scpm.list.1 || true
+          sort -u rw/scpm.list.1 | grep -v '^$' > rw/scpm.list; cat rw/scpm.list
+          while read f; do mkdir -p "rw/scpm/$(dirname "$f")"; sudo cp "$S/$f" "rw/scpm/$f"; done < rw/scpm.list
+          sudo umount m; rm -f img/system.img; sudo chown -R $USER rw; du -sh rw/scpm
+          [ "$(md5sum < rw/SecSettings.apk | cut -c1-32)" = 6088f996a61ae5b250762142262b2f6f ] || { echo "::error::SecSettings firmware beda dengan HP"; exit 1; }
+          [ -s rw/scpm.list ] || { echo "::error::SamsungCloudClient tidak ditemukan"; exit 1; }
+
+      - name: Rakit paket
+        run: |
+          W=$D/rw OUT=$D/out VER=$VER bash rilis/mkrilis.sh
+
+      - name: Terbitkan Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T=rilis-vayu-$VER
+          gh release delete $T -R "${{ github.repository }}" -y --cleanup-tag 2>/dev/null || true
+          gh release create $T $D/out/*.zip -R "${{ github.repository }}" --target "${{ github.sha }}" -t "One UI 8 vayu - paket $VER" -n "Paket patch 6.58-6.71 + SCPM untuk ROM One UI 8 vayu. Flash di OrangeFox. Pembatal disertakan."
+          (cd $D/out && md5sum *.zip) > rilis/md5_terbit.txt; cat rilis/md5_terbit.txt
