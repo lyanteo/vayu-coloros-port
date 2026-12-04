@@ -20,11 +20,14 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache /usr/local/share/boost || true
           sudo apt-get update -qq && sudo apt-get install -y -qq android-sdk-libsparse-utils lz4 zip >/dev/null
           mkdir -p $HOME/bin $HOME/tools
-          curl -sL -o $HOME/bin/smali.jar https://bitbucket.org/JesusFreke/smali/downloads/smali-2.5.2.jar
-          curl -sL -o $HOME/bin/baksmali.jar https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar
-          printf '#!/bin/sh\nexec java -Xmx6g -jar %s/bin/smali.jar "$@"\n' $HOME > $HOME/bin/smali
-          printf '#!/bin/sh\nexec java -Xmx6g -jar %s/bin/baksmali.jar "$@"\n' $HOME > $HOME/bin/baksmali
+          # smali/baksmali 3.x (paham flag hiddenapi Android 16) dari jar apktool
+          U=$(curl -fsSL https://api.github.com/repos/iBotPeaches/Apktool/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.jar')][0])")
+          echo "$U"; curl -fsSL -o $HOME/bin/apktool.jar "$U"
+          unzip -l $HOME/bin/apktool.jar | grep -E 'smali/(baksmali|smali)/Main.class'
+          printf '#!/bin/sh\nexec java -Xmx6g -cp %s/bin/apktool.jar com.android.tools.smali.smali.Main "$@"\n' $HOME > $HOME/bin/smali
+          printf '#!/bin/sh\nexec java -Xmx6g -cp %s/bin/apktool.jar com.android.tools.smali.baksmali.Main "$@"\n' $HOME > $HOME/bin/baksmali
           chmod +x $HOME/bin/smali $HOME/bin/baksmali; echo "$HOME/bin" >> $GITHUB_PATH
+          $HOME/bin/baksmali --version || $HOME/bin/baksmali help | head -5
           curl -fsSL -o $HOME/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
           df -h /
       - name: framework.jar stok dari firmware
@@ -32,12 +35,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dl /tmp/lab
+          if gh release download bahan-secsettings -R "${{ github.repository }}" -D /tmp/lab -p framework_stok.jar; then md5sum /tmp/lab/framework_stok.jar; exit 0; fi
           bash scripts/oneui/cache.sh get sumber-sam-SM-G990B-G990BXXSLIZH2 dl/fw.zip
           TOOLS=$HOME/tools bash scripts/oneui/sam_unpack.sh dl/fw.zip work/sam
           mkdir -p /tmp/msys && sudo mount -o loop,ro work/sam/img/system*.img /tmp/msys
           F=$(sudo find /tmp/msys -path '*/framework/framework.jar' | head -1); echo "$F"
           sudo cp "$F" /tmp/lab/framework_stok.jar; sudo chown $USER /tmp/lab/framework_stok.jar
           sudo umount /tmp/msys; rm -rf work dl; md5sum /tmp/lab/framework_stok.jar; df -h /
+          gh release upload bahan-secsettings /tmp/lab/framework_stok.jar -R "${{ github.repository }}" --clobber || true
       - name: Bahan SecSettings + ekor 6.75
         env:
           GH_TOKEN: ${{ github.token }}
