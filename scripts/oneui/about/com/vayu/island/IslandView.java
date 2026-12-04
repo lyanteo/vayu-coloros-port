@@ -220,7 +220,7 @@ public class IslandView extends View {
                 break;
             }
             case NAV_X: {
-                float ct = top + hc - dp(8), cb = rf.bottom - dp(10), cy = (ct + cb) / 2, isz = dp(42), ix = L + dp(16);
+                float cy = (rf.top + rf.bottom) / 2 + dp(2), isz = dp(42), ix = L + dp(16);
                 icon(c, s.vIcon, ix, cy - isz / 2, isz, al, false);
                 float tx = ix + isz + dp(14), mw = R - dp(20) - tx;
                 tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tp.setTextSize(sp(19)); tp.setColor(a(fg, al));
@@ -230,7 +230,7 @@ public class IslandView extends View {
                 break;
             }
             case NOTIF: {
-                float ct = top + hc - dp(8), cb = rf.bottom - dp(10), cy = (ct + cb) / 2, isz = dp(40);
+                float cy = (rf.top + rf.bottom) / 2 + dp(2), isz = dp(40);
                 float ix = L + dp(16);
                 if (s.nIcon != null) {
                     c.save(); path.reset(); path.addCircle(ix + isz / 2, cy, isz / 2, Path.Direction.CW); c.clipPath(path);
