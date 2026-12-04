@@ -65,8 +65,8 @@ public final class ColorAbout {
         top.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { BannerEditor.open(v.getContext()); }
         });
-        top.setPadding(dp(c, 20), dp(c, 40), dp(c, 20), dp(c, 30));
-        top.setMinimumHeight(dp(c, 260));
+        top.setPadding(dp(c, 20), dp(c, 18), dp(c, 20), dp(c, 16));
+        top.setMinimumHeight(0);
         ViewGroup.LayoutParams lp = top.getLayoutParams();
         if (lp instanceof ViewGroup.MarginLayoutParams) {
             ((ViewGroup.MarginLayoutParams) lp).setMargins(0, dp(c, 8), 0, dp(c, 14));
@@ -79,7 +79,7 @@ public final class ColorAbout {
         TextView name = (TextView) header.findViewById(id(c, "device_name"));
         if (name != null) {
             name.setTextColor(Color.WHITE);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
             shadow(c, name);
         }
 
@@ -91,31 +91,31 @@ public final class ColorAbout {
             pill.setColor(0x33FFFFFF);
             pill.setCornerRadius(dp(c, 18));
             b.setBackground(pill);
-            b.setMinHeight(dp(c, 34));
-            b.setMinimumHeight(dp(c, 34));
+            b.setMinHeight(dp(c, 30)); b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            b.setMinimumHeight(dp(c, 30));
         }
 
         int at = (name != null) ? top.indexOfChild(name) + 1 : top.getChildCount();
 
         String mt = prop("ro.vayu.maintainer");
-        TextView maint = text(c, "Maintainer: " + (mt.length() > 0 ? mt : "HiraTeam"), 14);
+        TextView maint = text(c, "Maintainer: " + (mt.length() > 0 ? mt : "HiraTeam"), 12);
         maint.setAlpha(0.92f);
-        top.addView(maint, at++, wrap(c, 4));
+        top.addView(maint, at++, wrap(c, 0));
 
-        TextView logo = text(c, "One UI", 56);
+        TextView logo = text(c, "One UI", 40);
         logo.setTextColor(0xFFFFE6F0);
-        logo.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        logo.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         logo.setLetterSpacing(-0.02f);
-        top.addView(logo, at++, wrap(c, 14));
+        top.addView(logo, at++, wrap(c, 4));
 
-        TextView ver = text(c, oneUiVersion() + "  |  Android " + Build.VERSION.RELEASE, 18);
-        top.addView(ver, at++, wrap(c, 2));
+        TextView ver = text(c, oneUiVersion() + "  |  Android " + Build.VERSION.RELEASE, 15);
+        top.addView(ver, at++, wrap(c, 0));
 
         String patch = Build.VERSION.SECURITY_PATCH;
         TextView info = text(c, (patch != null && patch.length() > 0)
-                ? "Security patch " + patch : Build.DISPLAY, 14);
+                ? "Security patch " + patch : Build.DISPLAY, 12);
         info.setAlpha(0.9f);
-        top.addView(info, at++, wrap(c, 26));
+        top.addView(info, at++, wrap(c, 6));
 
         // Kartu info di bawahnya: beri jarak agar terlihat terpisah dari banner
         View mid = header.findViewById(id(c, "ll_middle_container"));

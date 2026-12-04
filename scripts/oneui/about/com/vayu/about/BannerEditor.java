@@ -38,7 +38,7 @@ import java.io.InputStream;
 public final class BannerEditor extends Activity {
     static final String TAG = "VayuBanner";
     static final String FILE = "vayu_banner.jpg";
-    static final float ASPECT = 1.3f;          // lebar : tinggi banner
+    static final float ASPECT = 1.9f;          // lebar : tinggi banner
     private static final int REQ_PICK = 7301;
 
     private CropView crop;

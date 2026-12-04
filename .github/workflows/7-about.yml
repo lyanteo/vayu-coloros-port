@@ -1,9 +1,9 @@
-name: 7 - Patch 6.74 About banner (SecSettings)
+name: 7 - Patch 6.75 About banner (SecSettings)
 
 on:
   push:
     branches: [rilis]
-    paths: [".github/workflows/7-about.yml", "rilis/about/**", "rilis/ub/u674.sh", "scripts/oneui/about/com/**"]
+    paths: [".github/workflows/7-about.yml", "rilis/about/**", "rilis/ub/u675.sh", "scripts/oneui/about/com/**"]
   workflow_dispatch:
 
 permissions:
@@ -37,5 +37,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete patch-6.74 -R "${{ github.repository }}" -y --cleanup-tag 2>/dev/null || true
-          gh release create patch-6.74 /tmp/ab_out/*.zip -R "${{ github.repository }}" --target "${{ github.sha }}" -t "patch 6.74 About banner HiraTeam" -n "SecSettings: banner Tentang ponsel (gambar pilihan, geser/cubit) + Maintainer HiraTeam + ikon kanan 6.71."
+          gh release delete patch-6.75 -R "${{ github.repository }}" -y --cleanup-tag 2>/dev/null || true
+          gh release create patch-6.75 /tmp/ab_out/*.zip -R "${{ github.repository }}" --target "${{ github.sha }}" -t "patch 6.75 About banner HiraTeam" -n "SecSettings: banner Tentang ponsel (gambar pilihan, geser/cubit) + Maintainer HiraTeam + ikon kanan 6.71."
