@@ -5,7 +5,7 @@ R=$(cd "$(dirname "$0")" && pwd); W=${W:-/tmp/rw}; OUT=${OUT:-/tmp/rilis_out}; V
 mkdir -p $OUT $W/z; rm -rf $W/z/*
 # SecSettings 6.71: ekor baru/asli dari APK asli
 python3 $R/rebuild_apk.py $W/SecSettings.apk $W/ss_new.apk res/layout/sec_homepage_preference.xml=$R/row671.xml
-NCUT=$(cmp $W/SecSettings.apk $W/ss_new.apk | head -1 | sed -E 's/.*byte ([0-9]+).*/\1/'); NCUT=$((NCUT-1))
+NCUT=$(python3 -c "import sys;a=open(sys.argv[1],'rb').read();b=open(sys.argv[2],'rb').read();print(next(i for i in range(min(len(a),len(b))) if a[i]!=b[i]))" $W/SecSettings.apk $W/ss_new.apk)
 tail -c +$((NCUT+1)) $W/SecSettings.apk > $W/ss_ekor_asli.bin; tail -c +$((NCUT+1)) $W/ss_new.apk > $W/ss_ekor_baru.bin
 SA=$(md5sum < $W/SecSettings.apk | cut -c1-32); SB=$(md5sum < $W/ss_new.apk | cut -c1-32)
 echo "SecSettings: NCUT=$NCUT asli=$SA baru=$SB ekor=$(stat -c%s $W/ss_ekor_baru.bin)/$(stat -c%s $W/ss_ekor_asli.bin)"
