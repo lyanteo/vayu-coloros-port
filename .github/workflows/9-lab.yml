@@ -21,8 +21,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq android-sdk-libsparse-utils lz4 zip >/dev/null
           mkdir -p $HOME/bin $HOME/tools
           # apktool 3 (smali 3.x, paham flag hiddenapi Android 16) untuk framework/services
-          U=$(curl -fsSL https://api.github.com/repos/iBotPeaches/Apktool/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.jar')][0])")
-          echo "$U"; curl -fsSL -o $HOME/bin/apktool.jar "$U"
+          curl -fsSL -o $HOME/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           java -jar $HOME/bin/apktool.jar --version
           curl -sL -o $HOME/bin/smali.jar https://bitbucket.org/JesusFreke/smali/downloads/smali-2.5.2.jar
           curl -sL -o $HOME/bin/baksmali.jar https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar
