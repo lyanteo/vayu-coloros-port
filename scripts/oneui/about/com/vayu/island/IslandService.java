@@ -225,33 +225,44 @@ public class IslandService extends Service {
             if (!screenOn) return;
             Rect cam = camera();
             boolean show = cam != null && getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
-            if (!added) {
-                lp = new WindowManager.LayoutParams(1, 1, 2024 /* TYPE_NAVIGATION_BAR_PANEL */,
+            if (cam != null) v.setCamera(cam);
+            if (!added && cam != null) {
+                // jendela tetap: selebar layar (kalau area sentuh dinamis jalan) atau selebar pil terbesar, tidak pernah dipindah
+                float d = getResources().getDisplayMetrics().density;
+                int hgt = Math.round(cam.exactCenterY() + 190 * d);
+                lp = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, hgt, 2024 /* TYPE_NAVIGATION_BAR_PANEL */,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
-                lp.gravity = Gravity.TOP | Gravity.LEFT;
+                lp.gravity = Gravity.TOP | Gravity.LEFT; lp.x = 0; lp.y = 0;
                 lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
                 lp.setFitInsetsTypes(0);
                 lp.setTitle("VayuIsland");
                 lp.windowAnimations = 0;
                 wm.addView(v, lp); added = true;
+                h.post(new Runnable() { public void run() {
+                    // area sentuh dinamis aktif -> jendela boleh menerima sentuhan (di luar pil tetap tembus)
+                    if (v.regionOk) setTouchable(true);
+                    else { int w = Math.round(Math.min(screenW() - 20 * getResources().getDisplayMetrics().density, 400 * getResources().getDisplayMetrics().density) + 8 * getResources().getDisplayMetrics().density);
+                        lp.width = w; lp.x = Math.round(v.camCx - w / 2f); try { wm.updateViewLayout(v, lp); } catch (Throwable t) { } }
+                    update(); } });
+                return;
             }
+            if (!added) return;
             int st = show ? state() : IslandView.IDLE;
-            if (cam != null) v.setCamera(cam);
             v.go(st, !show);
         } catch (Throwable t) { Log.w(TAG, "update", t); }
     }
 
-    /** Ubah ukuran jendela supaya sentuhan di luar pil tetap ke aplikasi di bawahnya. */
-    void layoutWindow(int x, int w, int hgt, boolean touchable) {
+    int winX() { return added ? lp.x : 0; }
+    void setTouchable(boolean t) {
         try {
             if (!added) return;
-            lp.x = x; lp.y = 0; lp.width = Math.max(1, w); lp.height = Math.max(1, hgt);
-            if (touchable) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            else lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            wm.updateViewLayout(v, lp);
-        } catch (Throwable t) { Log.w(TAG, "layout", t); }
+            int f = t ? (lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) : (lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            if (f == lp.flags) return;
+            lp.flags = f; wm.updateViewLayout(v, lp);
+        } catch (Throwable e) { Log.w(TAG, "touch", e); }
     }
 
     Rect camera() {

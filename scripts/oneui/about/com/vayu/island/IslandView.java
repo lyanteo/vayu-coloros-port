@@ -54,7 +54,6 @@ public class IslandView extends View {
     IslandView(Context c, IslandService s) {
         super(c); this.s = s;
         line.setStyle(Paint.Style.STROKE); line.setStrokeWidth(dp(1));
-        setVisibility(INVISIBLE);
     }
 
     float dp(float v) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
@@ -72,13 +71,42 @@ public class IslandView extends View {
         invalidate();
     }
 
-    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (glass) makeBlur(); }
+    boolean regionOk; final android.graphics.Region touch = new android.graphics.Region();
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow(); if (glass) makeBlur();
+        try {
+            final Class<?> L = Class.forName("android.view.ViewTreeObserver$OnComputeInternalInsetsListener");
+            Object px = java.lang.reflect.Proxy.newProxyInstance(L.getClassLoader(), new Class[]{L}, new java.lang.reflect.InvocationHandler() {
+                public Object invoke(Object o, Method m, Object[] args) throws Throwable {
+                    String n = m.getName();
+                    if (n.equals("onComputeInternalInsets")) {
+                        Object info = args[0];
+                        info.getClass().getMethod("setTouchableInsets", int.class).invoke(info, 3 /* TOUCHABLE_INSETS_REGION */);
+                        ((android.graphics.Region) info.getClass().getField("touchableRegion").get(info)).set(touch);
+                        return null;
+                    }
+                    if (n.equals("hashCode")) return System.identityHashCode(o);
+                    if (n.equals("equals")) return o == args[0];
+                    if (n.equals("toString")) return "VayuIslandInsets";
+                    return null;
+                }
+            });
+            getViewTreeObserver().getClass().getMethod("addOnComputeInternalInsetsListener", L).invoke(getViewTreeObserver(), px);
+            regionOk = true;
+        } catch (Throwable t) { regionOk = false; android.util.Log.w("VayuIsland", "region", t); }
+    }
+
+    void setTouch() {
+        if (state == IDLE || state < 0) touch.setEmpty();
+        else { float cx = camCx - ox; touch.set(Math.round(cx - cur[0] / 2), Math.round(cur[3]), Math.round(cx + cur[0] / 2), Math.round(cur[3] + cur[1])); }
+    }
 
     void makeBlur() {
         if (blur != null || !isAttachedToWindow()) return;
         try {
             WindowManager wm = getContext().getSystemService(WindowManager.class);
-            if (!wm.isCrossWindowBlurEnabled()) return;
+            if (!wm.isCrossWindowBlurEnabled()) { android.util.Log.w("VayuIsland", "blur antar-jendela mati di sistem"); return; }
             Object vri = View.class.getMethod("getViewRootImpl").invoke(this);
             Object d = vri.getClass().getMethod("createBackgroundBlurDrawable").invoke(vri);
             blur = (Drawable) d;
@@ -86,7 +114,8 @@ public class IslandView extends View {
             mCorner = d.getClass().getMethod("setCornerRadius", float.class);
             mColor = d.getClass().getMethod("setColor", int.class);
             mBlurR.invoke(d, Math.round(dp(18))); mColor.invoke(d, 0x22000000);
-        } catch (Throwable t) { blur = null; }
+            android.util.Log.i("VayuIsland", "blur aktif");
+        } catch (Throwable t) { blur = null; android.util.Log.w("VayuIsland", "blur gagal", t); }
     }
 
     // ---------- geometri: {lebar, tinggi, radius, atas} ----------
@@ -106,12 +135,10 @@ public class IslandView extends View {
         if (st == state) { if (live && st != IDLE) invalidate(); return; }
         prevState = state < 0 ? IDLE : state; state = st;
         if (anim != null) anim.cancel();
-        if (prevState == IDLE && getVisibility() != VISIBLE) cur = geo(IDLE);
+        if (prevState == IDLE && (anim == null || !anim.isRunning())) cur = geo(IDLE);
         from = cur.clone(); to = geo(st);
-        final float W = Math.max(from[0], to[0]) + dp(8), H = Math.max(from[3] + from[1], to[3] + to[1]) + dp(8);
-        ox = Math.round(camCx - W / 2);
-        s.layoutWindow(ox, Math.round(W), Math.round(H), st != IDLE);
-        setVisibility(VISIBLE);
+        ox = s.winX();
+        if (!regionOk) s.setTouchable(st != IDLE);
         if (st != IDLE && prevState == IDLE) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         p = 0;
         anim = ValueAnimator.ofFloat(0, 1);
@@ -120,7 +147,7 @@ public class IslandView extends View {
             public void onAnimationUpdate(ValueAnimator a) {
                 p = a.getAnimatedFraction(); float e = (Float) a.getAnimatedValue();
                 for (int i = 0; i < 4; i++) cur[i] = from[i] + (to[i] - from[i]) * e;
-                invalidate();
+                setTouch(); invalidate();
             }
         });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -128,9 +155,7 @@ public class IslandView extends View {
             @Override public void onAnimationCancel(android.animation.Animator a) { cancel = true; }
             @Override public void onAnimationEnd(android.animation.Animator a) {
                 if (cancel) return; p = 1; cur = to.clone();
-                if (state == IDLE) { setVisibility(INVISIBLE); s.layoutWindow(0, 1, 1, false); }
-                else { float w = to[0] + dp(4); ox = Math.round(camCx - w / 2); s.layoutWindow(ox, Math.round(w), Math.round(to[3] + to[1] + dp(2)), true); }
-                invalidate();
+                setTouch(); invalidate();
             }
         });
         anim.start();
@@ -138,7 +163,7 @@ public class IslandView extends View {
 
     // ---------- gambar ----------
     @Override protected void onDraw(Canvas c) {
-        if (state < 0) return;
+        if (state < 0 || (state == IDLE && p >= 1)) return; // diam: tidak menggambar apa pun (permukaan tetap hidup, tanpa jeda saat muncul)
         float cx = camCx - ox, w = cur[0], h = cur[1], r = cur[2], top = cur[3];
         rf.set(cx - w / 2, top, cx + w / 2, top + h);
         float pa = 1;
