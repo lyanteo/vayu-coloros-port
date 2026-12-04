@@ -125,7 +125,7 @@ python3 -c "import sys;a=open('SecSettings.apk','rb').read(int(sys.argv[1]));b=o
 tail -c +$((SS_NCUT+1)) ss676.apk > ss_ekor_baru.bin
 SS_BARU=$(md5sum < ss676.apk | cut -c1-32)
 SS_675=$( { head -c $SS_NCUT SecSettings.apk; cat ss675_ekor.bin; } | md5sum | cut -c1-32)
-[ "$SS_675" = 6b68724110eaf3fe344c6dfd1e748229 ] || { echo "ekor 6.75 tidak cocok"; exit 1; }
+[ "$SS_675" = 6b68724110eaf3fe344c6dfd1e748229 ] || { echo "ekor 6.75 tidak cocok: $SS_675"; md5sum SecSettings.apk ss675_ekor.bin; ls -l SecSettings.apk ss675_ekor.bin; exit 1; }
 echo "SS baru=$SS_BARU"
 
 ########## 4) zip OrangeFox ##########
