@@ -1,9 +1,6 @@
 name: 7 - Patch 6.75 About banner (SecSettings)
 
 on:
-  push:
-    branches: [rilis]
-    paths: [".github/workflows/7-about.yml", "rilis/about/**", "rilis/ub/u675.sh", "scripts/oneui/about/com/**"]
   workflow_dispatch:
 
 permissions:

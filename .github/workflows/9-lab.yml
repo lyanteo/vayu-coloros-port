@@ -48,8 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download bahan-secsettings -R "${{ github.repository }}" -D /tmp/lab -p SecSettings.apk
-          gh release download patch-6.75 -R "${{ github.repository }}" -D /tmp -p 'OneUI8_vayu_patch6.75_about_banner.zip'
-          unzip -p /tmp/OneUI8_vayu_patch6.75_about_banner.zip vayu/ss_ekor_baru.bin > /tmp/lab/ss675_ekor.bin
+          cp rilis/lab/bahan/ss675_ekor.bin /tmp/lab/ss675_ekor.bin
       - name: Rakit
         run: W=/tmp/lab OUT=/tmp/lab_out bash rilis/lab/build_lab.sh
       - name: Terbitkan
