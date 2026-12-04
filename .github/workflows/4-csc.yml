@@ -6,6 +6,9 @@ on:
     paths: [".github/workflows/4-csc.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   csc:
     runs-on: ubuntu-latest
@@ -53,7 +56,7 @@ jobs:
           with z.open(csc) as fz, tarfile.open(fileobj=fz, mode='r|') as t:
               for m in t:
                   print(' tar:', m.name, m.size)
-                  if m.name.split('.')[0] in ('optics', 'prism'):
+                  if m.name.split('.')[0] in ('optics',):
                       t.extract(m, 'out')
           PY
           rm -rf fw
@@ -69,6 +72,12 @@ jobs:
             sudo umount m_$f
           done
           sudo chown $USER *; md5sum *.img *.tgz; ls -lh
+
+      - name: Simpan isi optics ke branch (kecil)
+        run: |
+          mkdir -p csc && cp out/optics_isi.tgz csc/ && md5sum out/optics.img > csc/optics_img.md5
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add csc && git commit -m "csc: isi optics G990B OXM (EUX)" && git push
 
       - uses: actions/upload-artifact@v4
         with:
