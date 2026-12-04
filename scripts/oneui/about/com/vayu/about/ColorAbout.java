@@ -58,8 +58,13 @@ public final class ColorAbout {
 
         hide(header, c, "device_name_space");
 
-        // Kartu banner: wallpaper blur + sudut membulat
-        top.setBackground(new BannerDrawable(blurredWallpaper(c), dp(c, 26)));
+        // Kartu banner: gambar pilihan pengguna (BannerEditor) atau wallpaper blur
+        Bitmap custom = BannerEditor.loadBanner(c);
+        top.setBackground(new BannerDrawable(custom != null ? custom : blurredWallpaper(c), dp(c, 26)));
+        top.setClickable(true);
+        top.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { BannerEditor.open(v.getContext()); }
+        });
         top.setPadding(dp(c, 20), dp(c, 40), dp(c, 20), dp(c, 30));
         top.setMinimumHeight(dp(c, 260));
         ViewGroup.LayoutParams lp = top.getLayoutParams();
@@ -91,6 +96,11 @@ public final class ColorAbout {
         }
 
         int at = (name != null) ? top.indexOfChild(name) + 1 : top.getChildCount();
+
+        String mt = prop("ro.vayu.maintainer");
+        TextView maint = text(c, "Maintainer: " + (mt.length() > 0 ? mt : "HiraTeam"), 14);
+        maint.setAlpha(0.92f);
+        top.addView(maint, at++, wrap(c, 4));
 
         TextView logo = text(c, "One UI", 56);
         logo.setTextColor(0xFFFFE6F0);
@@ -127,7 +137,7 @@ public final class ColorAbout {
         if (v != null) v.setVisibility(View.GONE);
     }
 
-    private static int dp(Context c, float v) {
+    static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
                 c.getResources().getDisplayMetrics()));
     }
@@ -154,7 +164,7 @@ public final class ColorAbout {
         return p;
     }
 
-    private static String prop(String k) {
+    static String prop(String k) {
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             Method m = sp.getMethod("get", String.class, String.class);
