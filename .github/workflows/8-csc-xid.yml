@@ -1,0 +1,73 @@
+name: 8 - CSC Indonesia (XID) dari SM-G990E
+
+on:
+  push:
+    branches: [csc-ambil]
+    paths: [".github/workflows/8-csc-xid.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  xid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ruang + alat
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq android-sdk-libsparse-utils lz4 e2fsprogs >/dev/null
+          curl -fsSL https://api.github.com/repos/topjohnwu/samloader-rs/releases/latest > /tmp/sl.json
+          U=$(python3 -c "import json;a=json.load(open('/tmp/sl.json'))['assets'];print([x['browser_download_url'] for x in a if 'linux' in x['name'].lower() and ('x86_64' in x['name'] or 'amd64' in x['name'])][0])")
+          curl -fsSL -o /tmp/sl.bin "$U"
+          case "$U" in *.tar.gz|*.tgz) mkdir -p /tmp/slx && tar -xzf /tmp/sl.bin -C /tmp/slx && sudo install -m 755 "$(find /tmp/slx -type f -name 'samloader*' | head -n1)" /usr/local/bin/samloader ;;
+            *.zip) mkdir -p /tmp/slx && unzip -q /tmp/sl.bin -d /tmp/slx && sudo install -m 755 "$(find /tmp/slx -type f -name 'samloader*' | head -n1)" /usr/local/bin/samloader ;;
+            *) sudo install -m 755 /tmp/sl.bin /usr/local/bin/samloader ;; esac
+          df -h /
+      - name: Unduh firmware G990E XID
+        run: |
+          mkdir -p dl
+          ok=""
+          for M in SM-G990E; do for R in XID OXM; do
+            sl() { local c="$1"; shift; samloader "$c" -m $M -r $R "$@" || samloader -m $M -r $R "$c" "$@"; }
+            if sl check-update | tee dl/versi.txt && grep -qE '[A-Z0-9]{8,}/' dl/versi.txt; then
+              sl download -d dl && ok="$M $R" && break 2
+            fi
+          done; done
+          [ -n "$ok" ] || { echo "::error::firmware tidak ketemu"; exit 1; }
+          echo "pakai: $ok"; cat dl/versi.txt; ls -lh dl
+          mv "$(ls -S dl/* | grep -v versi | head -n1)" dl/fw.zip
+      - name: Ambil optics, sesuaikan ke SM-G990B
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          import os, tarfile, zipfile
+          z = zipfile.ZipFile('dl/fw.zip'); names = z.namelist(); print(names)
+          csc = [n for n in names if os.path.basename(n).startswith('CSC_')][0]; print('CSC:', csc)
+          with z.open(csc) as fz, tarfile.open(fileobj=fz, mode='r|') as t:
+              for m in t:
+                  print(' tar:', m.name, m.size)
+                  if m.name.split('.')[0] == 'optics': t.extract(m, 'out')
+          PY
+          rm -f dl/fw.zip
+          cd out
+          for f in *.lz4; do [ -e "$f" ] && lz4 -d -q --rm "$f" "${f%.lz4}"; done
+          file optics.img | grep -qi sparse && { simg2img optics.img o.raw && mv o.raw optics.img; }
+          mkdir m && sudo mount -o loop optics.img m
+          ls m/configs/carriers/single | tr '\n' ' '; echo
+          sudo find m -name omc.info | head -5
+          sudo cat m/configs/carriers/single/XID/conf/omc.info || true
+          sudo grep -A6 GeneralInfo m/configs/carriers/single/XID/conf/customer.xml || true
+          # model di omc.info -> SM-G990B (ROM ini mengaku G990B)
+          sudo find m -name omc.info -exec sed -i 's#<name>SM-G990E</name>#<name>SM-G990B</name>#; s#SM-G990E_#SM-G990B_#' {} +
+          sudo cat m/configs/carriers/single/XID/conf/omc.info | head -8
+          sudo umount m; e2fsck -fy optics.img || true
+          md5sum optics.img; gzip -9 -c optics.img > csc_xid.img.gz; md5sum csc_xid.img.gz; ls -lh
+      - name: Terbitkan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete csc-xid -R "${{ github.repository }}" -y --cleanup-tag 2>/dev/null || true
+          gh release create csc-xid out/csc_xid.img.gz -R "${{ github.repository }}" --target "${{ github.sha }}" -t "CSC XID (G990E -> G990B)" -n "$(cat dl/versi.txt | head -3)"
