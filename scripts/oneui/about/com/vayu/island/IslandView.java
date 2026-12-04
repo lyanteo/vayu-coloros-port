@@ -59,7 +59,7 @@ public class IslandView extends View {
     float dp(float v) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
     float sp(float v) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, getResources().getDisplayMetrics()); }
 
-    void setCamera(Rect r) { camCx = r.exactCenterX(); camCy = r.exactCenterY(); camR = Math.max(r.width(), r.height()) / 2f; }
+    void setCamera(Rect r) { camCx = r.exactCenterX(); camCy = r.exactCenterY(); camR = Math.min(r.width(), r.height()) / 2f; }
     void setLive(boolean l) { live = l; if (l) invalidate(); }
     void setGlass(boolean g) { glass = g; if (g) makeBlur(); invalidate(); }
     void setArt(Bitmap b) {
@@ -124,14 +124,14 @@ public class IslandView extends View {
     }
 
     // ---------- geometri: {lebar, tinggi, radius, atas} ----------
-    float hc() { return Math.max(2 * camR + dp(10), dp(32)); }
+    float hc() { return Math.max(2 * camR + dp(12), dp(34)); }
     float[] geo(int st) {
-        float sw = s.screenW(), hc = hc(), top = Math.max(0, camCy - hc / 2);
-        float wc = Math.min(sw * 0.56f, dp(220)), wx = Math.min(sw - dp(20), dp(400));
+        float sw = s.screenW(), hc = hc(), top = Math.max(dp(5), camCy - hc / 2);
+        float wc = Math.min(sw * 0.56f, dp(220)), wx = Math.min(sw - dp(28), dp(380));
         switch (st) {
             case MUSIC_C: case CHARGE: return new float[]{wc, hc, hc / 2, top};
-            case NOTIF: return new float[]{wx, hc + dp(56), dp(34), top};
-            case MUSIC_X: return new float[]{wx, hc + dp(122), dp(40), top};
+            case NOTIF: return new float[]{wx, hc + dp(50), Math.min(dp(32), (hc + dp(50)) / 2), top};
+            case MUSIC_X: return new float[]{wx, hc + dp(118), dp(38), top};
             default: return new float[]{2 * camR, 2 * camR, camR, camCy - camR};
         }
     }

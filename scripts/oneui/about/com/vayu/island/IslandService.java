@@ -271,7 +271,19 @@ public class IslandService extends Service {
             DisplayCutout dc = m.getWindowInsets().getDisplayCutout();
             if (dc != null) {
                 Rect r = dc.getBoundingRectTop();
-                if (r != null && !r.isEmpty()) return r;
+                // bentuk lubang kamera yang asli (kotak area cutout biasanya jauh lebih besar)
+                try {
+                    android.graphics.Path cp = dc.getCutoutPath();
+                    if (cp != null) {
+                        android.graphics.RectF b = new android.graphics.RectF(); cp.computeBounds(b, true);
+                        if (!b.isEmpty() && b.top < m.getBounds().height() / 4f && b.width() < m.getBounds().width() / 3f)
+                            return new Rect(Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom));
+                    }
+                } catch (Throwable t) { }
+                if (r != null && !r.isEmpty()) {
+                    int d = Math.min(r.width(), r.height());
+                    return new Rect(r.centerX() - d / 2, r.bottom - d, r.centerX() + d / 2, r.bottom);
+                }
             }
             int sw = m.getBounds().width(); int d = Math.round(24 * getResources().getDisplayMetrics().density);
             return new Rect(sw / 2 - d / 2, d / 3, sw / 2 + d / 2, d / 3 + d);
