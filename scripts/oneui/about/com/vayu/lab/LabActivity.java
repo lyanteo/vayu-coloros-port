@@ -184,14 +184,14 @@ public class LabActivity extends Activity {
         String cur = prop(SP + "." + a.pkg, "");
         int sel = 0; for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(cur)) sel = i;
         new AlertDialog.Builder(this).setTitle(a.label)
-            .setSingleChoiceItems(NAMES, sel, (d, which) -> {
+            .setSingleChoiceItems(NAMES, sel, new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int which) {
                 // properti kosong tidak bisa di-set; "bawaan" = string kosong lewat spasi dihapus
                 if (setProp(SP + "." + a.pkg, KEYS[which].length() == 0 ? "" : KEYS[which])) {
                     try { ((android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).killBackgroundProcesses(a.pkg); } catch (Throwable t) { }
                     adapter.notifyDataSetChanged();
-                    Toast.makeText(this, "Buka ulang " + a.label, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(LabActivity.this, "Buka ulang " + a.label, Toast.LENGTH_SHORT).show();
                 }
                 d.dismiss();
-            }).setNegativeButton(android.R.string.cancel, null).show();
+            } }).setNegativeButton(android.R.string.cancel, null).show();
     }
 }

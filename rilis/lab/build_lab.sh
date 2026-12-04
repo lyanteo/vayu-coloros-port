@@ -20,8 +20,14 @@ for i in z.infolist():
     if i.filename.endswith('.dex'): print(i.filename, 'SAMA' if u.get(i.filename)==i.CRC else 'BEDA')
 PY
 cat fw_cek.txt
+python3 -c "import zipfile,sys
+for j in sys.argv[1:]:
+  z=zipfile.ZipFile(j)
+  for i in z.infolist():
+    if i.filename.endswith('.dex'): d=z.open(i).read(112); print(j,i.filename,d[:8],int.from_bytes(d[32:36],'little'),i.file_size)" framework_stok.jar
 AT="java -Xmx6g -jar ${APKTOOL_JAR:-$HOME/bin/apktool.jar}"
 rm -rf fwa; $AT d -r -f -o fwa framework_stok.jar >/dev/null
+ls -d fwa/smali*
 IS=$(find fwa -path '*/android/app/Instrumentation.smali' | head -1); [ -n "$IS" ] || { echo "Instrumentation tidak ketemu"; exit 1; }
 SD=$(echo "$IS" | sed 's#^fwa/##; s#/.*##'); [ "$SD" = smali ] && DX=classes.dex || DX=${SD#smali_}.dex
 echo "Instrumentation di $DX ($SD)"; grep -qx "$DX SAMA" fw_cek.txt || { echo "::error::$DX di HP beda dari firmware stok"; exit 1; }
@@ -84,8 +90,8 @@ for root,_,fs in os.walk(sys.argv[1]):
 print('total',n); assert n>0
 PY
 $AT b -f -o sv_build.jar ssm >/dev/null
-cp ssm/build/apk/classes.dex svd_new.dex; ls -l svd_new.dex
-read SV_NCUT SV_TAILMD5 _ < <(python3 $L/jartail.py services670.jar sv_ekor_baru.bin classes.dex=svd_new.dex)
+ls -l ssm/build/apk/*.dex; SVREP=""; for d in ssm/build/apk/classes*.dex; do SVREP="$SVREP $(basename $d)=$d"; done
+read SV_NCUT SV_TAILMD5 _ < <(python3 $L/jartail.py services670.jar sv_ekor_baru.bin $SVREP)
 tail -c +$((SV_NCUT+1)) services670.jar > sv_ekor_asli.bin
 SV_BARU=$( { head -c $SV_NCUT services670.jar; cat sv_ekor_baru.bin; } | md5sum | cut -c1-32)
 { head -c $SV_NCUT services670.jar; cat sv_ekor_baru.bin; } > sv676.jar
