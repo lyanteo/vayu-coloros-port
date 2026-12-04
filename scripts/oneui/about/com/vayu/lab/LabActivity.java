@@ -48,7 +48,8 @@ public class LabActivity extends Activity {
         setTheme(android.R.style.Theme_DeviceDefault_DayNight);
         super.onCreate(b);
         dark = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
+        if (getActionBar() != null) getActionBar().hide();
+        getWindow().setStatusBarColor(bg()); getWindow().setNavigationBarColor(bg());
         if ("apps".equals(getIntent().getStringExtra("mode"))) showApps(); else showMain();
     }
 
@@ -94,6 +95,27 @@ public class LabActivity extends Activity {
         r.setForeground(getDrawable(tvv.resourceId));
         return r;
     }
+    /** Bungkus isi dengan judul sendiri + jarak status/navigation bar (aman untuk edge-to-edge). */
+    View frame(String title, View body) {
+        final LinearLayout f = new LinearLayout(this); f.setOrientation(LinearLayout.VERTICAL); f.setBackgroundColor(bg());
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(8), dp(6), dp(16), dp(6));
+        ImageView back = new ImageView(this);
+        try { TypedValue t = new TypedValue(); getTheme().resolveAttribute(android.R.attr.homeAsUpIndicator, t, true); back.setImageDrawable(getDrawable(t.resourceId)); } catch (Throwable e) { }
+        back.setColorFilter(fg()); back.setPadding(dp(12), dp(12), dp(12), dp(12));
+        TypedValue tv0 = new TypedValue(); getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv0, true);
+        try { back.setBackground(getDrawable(tv0.resourceId)); } catch (Throwable e) { }
+        back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { finish(); } });
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView t = tv(title, 24, fg(), true); t.setPadding(dp(8), 0, 0, 0); bar.addView(t);
+        f.addView(bar, new LinearLayout.LayoutParams(-1, dp(64)));
+        f.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        f.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets in) {
+                android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                v.setPadding(i.left, i.top, i.right, i.bottom); return in; } });
+        return f;
+    }
+
     TextView header(String s) { TextView t = tv(s, 14, 0xFF3E91FF, true); t.setPadding(dp(32), dp(18), dp(24), dp(4)); return t; }
 
     // ---------- halaman utama ----------
@@ -113,6 +135,28 @@ public class LabActivity extends Activity {
             public void onClick(View v) { startActivity(new Intent(LabActivity.this, LabActivity.class).putExtra("mode", "apps")); } }));
         root.addView(c1);
 
+        root.addView(header("vayu Island"));
+        LinearLayout c3 = cardBox();
+        final android.content.ContentResolver cr = getContentResolver();
+        final Switch is = new Switch(this); is.setChecked(android.provider.Settings.Global.getInt(cr, "vayu_island", 0) == 1);
+        is.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                try {
+                    android.provider.Settings.Global.putInt(cr, "vayu_island", on ? 1 : 0);
+                    if (on) com.vayu.island.IslandService.start(LabActivity.this); else com.vayu.island.IslandService.stop(LabActivity.this);
+                } catch (Throwable t) { Toast.makeText(LabActivity.this, "Gagal: " + t, Toast.LENGTH_LONG).show(); }
+            } });
+        c3.addView(row("vayu Island", "Pil di kamera depan: notifikasi, musik, cas. Menggantikan pop-up notifikasi", is, null));
+        final String[] st = {"Hitam", "Kaca"};
+        final String cur = "glass".equals(android.provider.Settings.Global.getString(cr, "vayu_island_style")) ? st[1] : st[0];
+        c3.addView(row("Gaya island", cur, null, new View.OnClickListener() { public void onClick(View v) {
+            int sel = "glass".equals(android.provider.Settings.Global.getString(cr, "vayu_island_style")) ? 1 : 0;
+            new AlertDialog.Builder(LabActivity.this).setTitle("Gaya island").setSingleChoiceItems(st, sel, new android.content.DialogInterface.OnClickListener() {
+                public void onClick(android.content.DialogInterface d, int w) {
+                    android.provider.Settings.Global.putString(cr, "vayu_island_style", w == 1 ? "glass" : "black"); d.dismiss(); recreate(); } })
+                .setNegativeButton(android.R.string.cancel, null).show(); } }));
+        root.addView(c3);
+
         root.addView(header("Sistem"));
         LinearLayout c2 = cardBox();
         final Switch dg = new Switch(this); dg.setChecked("1".equals(prop(DG, "0")));
@@ -123,7 +167,7 @@ public class LabActivity extends Activity {
 
         TextView note = tv("Spoof hanya mengubah nama perangkat di aplikasi terpilih, tidak mengubah keamanan/integrity. Buka ulang aplikasi setelah mengubah.", 12.5f, sub(), false);
         note.setPadding(dp(32), dp(14), dp(32), 0); root.addView(note);
-        setContentView(sv);
+        setContentView(frame("vayu Lab", sv));
     }
 
     // ---------- daftar aplikasi ----------
@@ -133,12 +177,12 @@ public class LabActivity extends Activity {
 
     void showApps() {
         setTitle("Spoof per aplikasi");
-        final LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(bg());
+        final LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         final ProgressBar pb = new ProgressBar(this); LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
         pp.gravity = Gravity.CENTER_HORIZONTAL; pp.topMargin = dp(40); root.addView(pb, pp);
         final ListView lv = new ListView(this); lv.setDivider(null); lv.setVisibility(View.GONE);
         root.addView(lv, new LinearLayout.LayoutParams(-1, -1));
-        setContentView(root);
+        setContentView(frame("Spoof per aplikasi", root));
         adapter = new BaseAdapter() {
             public int getCount() { return apps.size(); }
             public Object getItem(int i) { return apps.get(i); }

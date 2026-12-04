@@ -1,9 +1,6 @@
 name: 9 - Patch 6.76 vayu Lab (spoof + downgrade + menu)
 
 on:
-  push:
-    branches: [rilis]
-    paths: [".github/workflows/9-lab.yml", "rilis/lab/**", "rilis/ub/u676.sh", "scripts/oneui/about/com/**"]
   workflow_dispatch:
 
 permissions:
