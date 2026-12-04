@@ -76,7 +76,8 @@ jobs:
 
       - name: Simpan isi optics ke branch (kecil)
         run: |
-          mkdir -p csc && cp out/optics_isi.tgz csc/ && md5sum out/optics.img > csc/optics_img.md5
+          mkdir -p csc && cp out/optics_isi.tgz csc/ && md5sum out/optics.img > csc/optics_img.md5 && xz -9 -k -c out/optics.img > csc/optics.img.xz
+          sudo mkdir -p /mnt/o && sudo mount -o loop,ro out/optics.img /mnt/o && sudo getfattr -R -d -m security.selinux /mnt/o 2>/dev/null | grep selinux | sort | uniq -c > csc/optics_label.txt; sudo umount /mnt/o; cat csc/optics_label.txt
           git config user.name "github-actions"; git config user.email "actions@github.com"
           git add csc && git commit -m "csc: isi optics G990B OXM (EUX)" && git push
 
