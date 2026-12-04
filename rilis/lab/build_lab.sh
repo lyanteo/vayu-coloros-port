@@ -20,13 +20,12 @@ for i in z.infolist():
     if i.filename.endswith('.dex'): print(i.filename, 'SAMA' if u.get(i.filename)==i.CRC else 'BEDA')
 PY
 cat fw_cek.txt
-mkdir -p fwd; unzip -o -q framework_stok.jar 'classes*.dex' -d fwd
-DX=""
-for d in fwd/classes*.dex; do baksmali list classes $d | grep -qx 'Landroid/app/Instrumentation;' && DX=$(basename $d) && break; done
-[ -n "$DX" ] || { echo "Instrumentation tidak ketemu"; exit 1; }
-echo "Instrumentation di $DX"; grep -qx "$DX SAMA" fw_cek.txt || { echo "::error::$DX di HP beda dari firmware stok"; exit 1; }
-rm -rf fsm; baksmali d fwd/$DX -o fsm
-python3 - fsm/android/app/Instrumentation.smali <<'PY'
+AT="java -Xmx6g -jar ${APKTOOL_JAR:-$HOME/bin/apktool.jar}"
+rm -rf fwa; $AT d -r -f -o fwa framework_stok.jar >/dev/null
+IS=$(find fwa -path '*/android/app/Instrumentation.smali' | head -1); [ -n "$IS" ] || { echo "Instrumentation tidak ketemu"; exit 1; }
+SD=$(echo "$IS" | sed 's#^fwa/##; s#/.*##'); [ "$SD" = smali ] && DX=classes.dex || DX=${SD#smali_}.dex
+echo "Instrumentation di $DX ($SD)"; grep -qx "$DX SAMA" fw_cek.txt || { echo "::error::$DX di HP beda dari firmware stok"; exit 1; }
+python3 - "$IS" <<'PY'
 import sys,re
 p=sys.argv[1]; s=open(p).read()
 sig='.method public newApplication(Ljava/lang/ClassLoader;Ljava/lang/String;Landroid/content/Context;)Landroid/app/Application;'
@@ -37,12 +36,14 @@ for i,l in enumerate(lines):
 lines.insert(i,'    invoke-static/range {p3 .. p3}, Lcom/android/internal/vayu/VayuSpoof;->apply(Landroid/content/Context;)V\n')
 open(p,'w').write(s[:a]+'\n'.join(lines)+s[b:]); print('hook Instrumentation ok')
 PY
-smali a fsm -o fw_new.dex --api 34
-rm -rf fsm fwc fwd7 stubcls; mkdir -p fwc fwd7 stubcls
+$AT b -f -o fw_build.jar fwa >/dev/null
+cp fwa/build/apk/$DX fw_new.dex; ls -l fw_new.dex
+NDEX=$(unzip -Z1 framework_stok.jar | grep -c '^classes[0-9]*\.dex$')
+rm -rf fwa fwc fwd7 stubcls; mkdir -p fwc fwd7 stubcls
 javac -source 8 -target 8 -nowarn -bootclasspath $AJ -d stubcls $L/stub/android/os/SystemProperties.java
 javac -source 8 -target 8 -nowarn -bootclasspath $AJ -cp stubcls -d fwc $L/fw/com/android/internal/vayu/VayuSpoof.java
 $D8 --min-api 30 --lib $AJ --output fwd7 fwc/com/android/internal/vayu/*.class
-N7=classes$(( $(ls fwd | wc -l) + 1 )).dex; echo "dex baru: $N7"
+N7=classes$(( NDEX + 1 )).dex; echo "dex baru: $N7"
 read FW_NCUT FW_TAILMD5 _ < <(python3 $L/jartail.py $FT fw_ekor_baru.bin $DX=fw_new.dex $N7=fwd7/classes.dex)
 python3 -c "import struct,sys;t=open(sys.argv[1],'rb').read();e=t.rfind(b'PK\x05\x06');cs=struct.unpack('<I',t[e+12:e+16])[0];open('fw_ekor_asli.bin','wb').write(t[e-cs:])" $FT
 echo "FW NCUT=$FW_NCUT ekor=$FW_TAILMD5"
@@ -55,8 +56,7 @@ for off,b in [(14,b'\x81\x85\x48\xfe'),(9874964,b'\x89\x88\xc8\xdc'),(13956040,b
 open('services670.jar','wb').write(d)
 PY
 [ "$(md5sum < services670.jar | cut -c1-32)" = 63bfaf7c6cfce63957f8faf4c18417e6 ] || { echo "rakit 6.70 gagal"; exit 1; }
-unzip -o -q services670.jar classes.dex -d svd
-rm -rf ssm; baksmali d svd/classes.dex -o ssm
+rm -rf ssm; $AT d -r -f -o ssm services670.jar >/dev/null
 python3 - ssm <<'PY'
 import sys,os,re
 n=0
@@ -82,7 +82,8 @@ for root,_,fs in os.walk(sys.argv[1]):
         if ch: open(p,'w').write(s)
 print('total',n); assert n>0
 PY
-smali a ssm -o svd_new.dex --api 34
+$AT b -f -o sv_build.jar ssm >/dev/null
+cp ssm/build/apk/classes.dex svd_new.dex; ls -l svd_new.dex
 read SV_NCUT SV_TAILMD5 _ < <(python3 $L/jartail.py services670.jar sv_ekor_baru.bin classes.dex=svd_new.dex)
 tail -c +$((SV_NCUT+1)) services670.jar > sv_ekor_asli.bin
 SV_BARU=$( { head -c $SV_NCUT services670.jar; cat sv_ekor_baru.bin; } | md5sum | cut -c1-32)

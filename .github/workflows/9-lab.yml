@@ -20,14 +20,15 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache /usr/local/share/boost || true
           sudo apt-get update -qq && sudo apt-get install -y -qq android-sdk-libsparse-utils lz4 zip >/dev/null
           mkdir -p $HOME/bin $HOME/tools
-          # smali/baksmali 3.x (paham flag hiddenapi Android 16) dari jar apktool
+          # apktool 3 (smali 3.x, paham flag hiddenapi Android 16) untuk framework/services
           U=$(curl -fsSL https://api.github.com/repos/iBotPeaches/Apktool/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.jar')][0])")
           echo "$U"; curl -fsSL -o $HOME/bin/apktool.jar "$U"
-          unzip -l $HOME/bin/apktool.jar | grep -E 'smali/(baksmali|smali)/Main.class'
-          printf '#!/bin/sh\nexec java -Xmx6g -cp %s/bin/apktool.jar com.android.tools.smali.smali.Main "$@"\n' $HOME > $HOME/bin/smali
-          printf '#!/bin/sh\nexec java -Xmx6g -cp %s/bin/apktool.jar com.android.tools.smali.baksmali.Main "$@"\n' $HOME > $HOME/bin/baksmali
+          java -jar $HOME/bin/apktool.jar --version
+          curl -sL -o $HOME/bin/smali.jar https://bitbucket.org/JesusFreke/smali/downloads/smali-2.5.2.jar
+          curl -sL -o $HOME/bin/baksmali.jar https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar
+          printf '#!/bin/sh\nexec java -Xmx6g -jar %s/bin/smali.jar "$@"\n' $HOME > $HOME/bin/smali
+          printf '#!/bin/sh\nexec java -Xmx6g -jar %s/bin/baksmali.jar "$@"\n' $HOME > $HOME/bin/baksmali
           chmod +x $HOME/bin/smali $HOME/bin/baksmali; echo "$HOME/bin" >> $GITHUB_PATH
-          $HOME/bin/baksmali --version || $HOME/bin/baksmali help | head -5
           curl -fsSL -o $HOME/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
           df -h /
       - name: framework.jar stok dari firmware
