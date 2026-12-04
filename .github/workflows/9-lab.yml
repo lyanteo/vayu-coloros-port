@@ -1,0 +1,55 @@
+name: 9 - Patch 6.76 vayu Lab (spoof + downgrade + menu)
+
+on:
+  push:
+    branches: [rilis]
+    paths: [".github/workflows/9-lab.yml", "rilis/lab/**", "rilis/ub/u676.sh", "scripts/oneui/about/com/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ruang + alat
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache /usr/local/share/boost || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq android-sdk-libsparse-utils lz4 zip >/dev/null
+          mkdir -p $HOME/bin $HOME/tools
+          curl -sL -o $HOME/bin/smali.jar https://bitbucket.org/JesusFreke/smali/downloads/smali-2.5.2.jar
+          curl -sL -o $HOME/bin/baksmali.jar https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar
+          printf '#!/bin/sh\nexec java -Xmx6g -jar %s/bin/smali.jar "$@"\n' $HOME > $HOME/bin/smali
+          printf '#!/bin/sh\nexec java -Xmx6g -jar %s/bin/baksmali.jar "$@"\n' $HOME > $HOME/bin/baksmali
+          chmod +x $HOME/bin/smali $HOME/bin/baksmali; echo "$HOME/bin" >> $GITHUB_PATH
+          curl -fsSL -o $HOME/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
+          df -h /
+      - name: framework.jar stok dari firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dl /tmp/lab
+          bash scripts/oneui/cache.sh get sumber-sam-SM-G990B-G990BXXSLIZH2 dl/fw.zip
+          TOOLS=$HOME/tools bash scripts/oneui/sam_unpack.sh dl/fw.zip work/sam
+          mkdir -p /tmp/msys && sudo mount -o loop,ro work/sam/img/system*.img /tmp/msys
+          F=$(sudo find /tmp/msys -path '*/framework/framework.jar' | head -1); echo "$F"
+          sudo cp "$F" /tmp/lab/framework_stok.jar; sudo chown $USER /tmp/lab/framework_stok.jar
+          sudo umount /tmp/msys; rm -rf work dl; md5sum /tmp/lab/framework_stok.jar; df -h /
+      - name: Bahan SecSettings + ekor 6.75
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download bahan-secsettings -R "${{ github.repository }}" -D /tmp/lab -p SecSettings.apk
+          gh release download patch-6.75 -R "${{ github.repository }}" -D /tmp -p 'OneUI8_vayu_patch6.75_about_banner.zip'
+          unzip -p /tmp/OneUI8_vayu_patch6.75_about_banner.zip vayu/ss_ekor_baru.bin > /tmp/lab/ss675_ekor.bin
+      - name: Rakit
+        run: W=/tmp/lab OUT=/tmp/lab_out bash rilis/lab/build_lab.sh
+      - name: Terbitkan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete patch-6.76 -R "${{ github.repository }}" -y --cleanup-tag 2>/dev/null || true
+          gh release create patch-6.76 /tmp/lab_out/*.zip -R "${{ github.repository }}" --target "${{ github.sha }}" -t "patch 6.76 vayu Lab" -n "Spoof per aplikasi (Build saja, tanpa integrity), izin downgrade, menu vayu Lab di Settings."
