@@ -14,6 +14,16 @@ import java.util.HashSet;
 /** Pembaca notifikasi untuk vayu Island (proses :island). */
 public class IslandNotif extends NotificationListenerService {
     private final HashSet<String> seen = new HashSet<>();
+    static final java.util.Set<String> NAV = new HashSet<>(java.util.Arrays.asList(
+        "com.google.android.apps.maps", "com.waze", "com.huawei.maps.app", "com.here.app.maps", "com.sygic.aura",
+        "net.osmand", "net.osmand.plus", "app.organicmaps", "ru.yandex.yandexnavi", "ru.yandex.yandexmaps",
+        "com.generalmagic.magicearth", "com.mapfactor.navigator", "cz.seznam.mapy", "com.tomtom.gplay.navapp",
+        "com.google.android.apps.mapslite", "com.mapswithme.maps.pro", "com.autonavi.minimap", "com.baidu.BaiduMap"));
+
+    static boolean isNav(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        return Notification.CATEGORY_NAVIGATION.equals(n.category) || (sbn.isOngoing() && NAV.contains(sbn.getPackageName()));
+    }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn, RankingMap rm) {
         try {
@@ -22,6 +32,15 @@ public class IslandNotif extends NotificationListenerService {
             Notification n = sbn.getNotification();
             String pkg = sbn.getPackageName();
             if (pkg.equals(getPackageName()) || pkg.equals("android") || pkg.equals("com.android.systemui")) return;
+            if (isNav(sbn) && (n.flags & Notification.FLAG_GROUP_SUMMARY) == 0) {
+                Bundle e0 = n.extras;
+                CharSequence t0 = e0.getCharSequence(Notification.EXTRA_TITLE), x0 = e0.getCharSequence(Notification.EXTRA_TEXT);
+                Drawable ic = null;
+                try { Icon li = n.getLargeIcon(); if (li != null) ic = li.loadDrawable(this); } catch (Throwable t) { }
+                if (ic == null) try { ic = n.getSmallIcon().loadDrawable(createPackageContext(pkg, 0)); } catch (Throwable t) { }
+                s.updateNav(t0 == null ? "" : t0.toString(), x0 == null ? "" : x0.toString(), ic, n.contentIntent, sbn.getKey());
+                return;
+            }
             if (sbn.isOngoing() || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
             boolean once = (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0;
             if (once && seen.contains(sbn.getKey())) return;

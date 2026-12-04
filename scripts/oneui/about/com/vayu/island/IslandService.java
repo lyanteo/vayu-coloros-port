@@ -46,6 +46,7 @@ public class IslandService extends Service {
     String mTitle = "", mArtist = ""; Bitmap mArt; boolean mPlaying; long mPausedAt; long mDur, mPos, mPosAt; float mSpeed = 1;
     String nTitle, nText, nKey; Drawable nIcon; PendingIntent nIntent; long nUntil;
     long chUntil; int chLevel;
+    String vTitle = "", vText = "", vKey; Drawable vIcon; PendingIntent vIntent;
     boolean expanded;
 
     public static boolean enabled(Context c) { return Settings.Global.getInt(c.getContentResolver(), K_ON, 0) == 1; }
@@ -204,7 +205,15 @@ public class IslandService extends Service {
             nUntil = System.currentTimeMillis() + 4000; update(); h.removeCallbacks(upd); h.postDelayed(upd, 4050);
         } });
     }
-    void notifRemoved(final String key) { h.post(new Runnable() { public void run() { if (key.equals(nKey)) { nUntil = 0; update(); } } }); }
+    void notifRemoved(final String key) { h.post(new Runnable() { public void run() {
+        if (key.equals(nKey)) { nUntil = 0; update(); }
+        if (key.equals(vKey)) { vKey = null; update(); } } }); }
+    void updateNav(final String t, final String x, final Drawable ic, final PendingIntent pi, final String key) {
+        h.post(new Runnable() { public void run() {
+            boolean baru = vKey == null; vTitle = t; vText = x; if (ic != null) vIcon = ic; vIntent = pi; vKey = key;
+            if (baru) expanded = false; update(); } });
+    }
+    void openNav() { try { if (vIntent != null) vIntent.send(); } catch (Throwable t) { } setExpanded(false); }
     void openNotif() { try { if (nIntent != null) nIntent.send(); } catch (Throwable t) { } nUntil = 0; update(); }
     void dismissNotif() { nUntil = 0; update(); }
 
@@ -213,6 +222,7 @@ public class IslandService extends Service {
         long now = System.currentTimeMillis();
         if (now < nUntil) return IslandView.NOTIF;
         if (now < chUntil) return IslandView.CHARGE;
+        if (vKey != null) return expanded ? IslandView.NAV_X : IslandView.NAV_C;
         if (musicActive()) return expanded ? IslandView.MUSIC_X : IslandView.MUSIC_C;
         expanded = false;
         return IslandView.IDLE;

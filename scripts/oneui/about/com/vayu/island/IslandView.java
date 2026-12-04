@@ -28,7 +28,7 @@ import java.lang.reflect.Method;
 
 /** Gambar pil island + isinya; animasi pegas antar-keadaan. */
 public class IslandView extends View {
-    static final int IDLE = 0, MUSIC_C = 1, MUSIC_X = 2, CHARGE = 3, NOTIF = 4;
+    static final int IDLE = 0, MUSIC_C = 1, MUSIC_X = 2, CHARGE = 3, NOTIF = 4, NAV_C = 5, NAV_X = 6;
     final IslandService s;
     float camCx, camCy, camR;
     int state = -1, prevState = IDLE;
@@ -129,7 +129,8 @@ public class IslandView extends View {
         float sw = s.screenW(), hc = hc(), top = Math.max(dp(5), camCy - hc / 2);
         float wc = Math.min(sw * 0.56f, dp(220)), wx = Math.min(sw - dp(28), dp(380));
         switch (st) {
-            case MUSIC_C: case CHARGE: return new float[]{wc, hc, hc / 2, top};
+            case MUSIC_C: case CHARGE: case NAV_C: return new float[]{wc, hc, hc / 2, top};
+            case NAV_X: return new float[]{wx, hc + dp(54), Math.min(dp(32), (hc + dp(54)) / 2), top};
             case NOTIF: return new float[]{wx, hc + dp(50), Math.min(dp(32), (hc + dp(50)) / 2), top};
             case MUSIC_X: return new float[]{wx, hc + dp(118), dp(38), top};
             default: return new float[]{2 * camR, 2 * camR, camR, camCy - camR};
@@ -210,6 +211,24 @@ public class IslandView extends View {
                 String t = s.chLevel + "%"; c.drawText(t, R - dp(14) - tp.measureText(t), top + hc / 2 + sp(5), tp);
                 break;
             }
+            case NAV_C: {
+                float sz = hc - dp(12), y = top + (hc - sz) / 2;
+                icon(c, s.vIcon, L + dp(10), y, sz, al, false);
+                tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tp.setTextSize(sp(14)); tp.setColor(a(0xFF5DCAA5, al));
+                String t = TextUtils.ellipsize(s.vTitle, tp, (R - L) * 0.5f, TextUtils.TruncateAt.END).toString();
+                c.drawText(t, R - dp(14) - tp.measureText(t), top + hc / 2 + sp(5), tp);
+                break;
+            }
+            case NAV_X: {
+                float ct = top + hc - dp(8), cb = rf.bottom - dp(10), cy = (ct + cb) / 2, isz = dp(42), ix = L + dp(16);
+                icon(c, s.vIcon, ix, cy - isz / 2, isz, al, false);
+                float tx = ix + isz + dp(14), mw = R - dp(20) - tx;
+                tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tp.setTextSize(sp(19)); tp.setColor(a(fg, al));
+                c.drawText(TextUtils.ellipsize(s.vTitle, tp, mw, TextUtils.TruncateAt.END).toString(), tx, cy - dp(2), tp);
+                tp.setTypeface(Typeface.DEFAULT); tp.setTextSize(sp(13)); tp.setColor(a(sub, al));
+                c.drawText(TextUtils.ellipsize(s.vText, tp, mw, TextUtils.TruncateAt.END).toString(), tx, cy + sp(16), tp);
+                break;
+            }
             case NOTIF: {
                 float ct = top + hc - dp(8), cb = rf.bottom - dp(10), cy = (ct + cb) / 2, isz = dp(40);
                 float ix = L + dp(16);
@@ -254,6 +273,14 @@ public class IslandView extends View {
     }
     final RectF rf2 = new RectF();
 
+    void icon(Canvas c, Drawable d, float x, float y, float sz, float al, boolean round) {
+        if (d == null) return;
+        c.save();
+        if (round) { path.reset(); path.addCircle(x + sz / 2, y + sz / 2, sz / 2, Path.Direction.CW); c.clipPath(path); }
+        d.setBounds(Math.round(x), Math.round(y), Math.round(x + sz), Math.round(y + sz)); d.setAlpha(Math.round(255 * al)); d.draw(c);
+        c.restore();
+    }
+
     void drawArt(Canvas c, float x, float y, float sz, float rad, float al) {
         rf2.set(x, y, x + sz, y + sz);
         if (artSh != null) {
@@ -294,7 +321,7 @@ public class IslandView extends View {
     // ---------- sentuhan ----------
     float dx0, dy0; boolean longed;
     final Runnable longPress = new Runnable() { public void run() {
-        if (state == MUSIC_C) { longed = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); s.setExpanded(true); } } };
+        if (state == MUSIC_C || state == NAV_C) { longed = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); s.setExpanded(true); } } };
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         float cx = camCx - ox;
@@ -310,9 +337,10 @@ public class IslandView extends View {
                 removeCallbacks(longPress);
                 if (longed) return true;
                 float dy = e.getY() - dy0;
-                if (dy < -dp(24)) { if (state == NOTIF) s.dismissNotif(); else if (state == MUSIC_X) s.setExpanded(false); return true; }
+                if (dy < -dp(24)) { if (state == NOTIF) s.dismissNotif(); else if (state == MUSIC_X || state == NAV_X) s.setExpanded(false); return true; }
                 float x = e.getX(), y = e.getY();
-                if (state == MUSIC_C) s.setExpanded(true);
+                if (state == MUSIC_C || state == NAV_C) s.setExpanded(true);
+                else if (state == NAV_X) s.openNav();
                 else if (state == MUSIC_X) {
                     if (rPlay.contains(x, y)) { s.playPause(); s.setExpanded(true); }
                     else if (rPrev.contains(x, y)) { s.prev(); s.setExpanded(true); }

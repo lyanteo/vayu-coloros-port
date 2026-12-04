@@ -1,9 +1,9 @@
-name: 10 - Patch 6.81 vayu Island (SecSettings)
+name: 10 - Patch 6.82 vayu Island (SecSettings)
 
 on:
   push:
     branches: [rilis]
-    paths: [".github/workflows/10-island.yml", "rilis/lab/build_ss681.sh", "rilis/lab/mk_manifest3.py", "rilis/ub/u681.sh", "scripts/oneui/about/com/**"]
+    paths: [".github/workflows/10-island.yml", "rilis/lab/build_ss682.sh", "rilis/lab/mk_manifest3.py", "rilis/ub/u682.sh", "scripts/oneui/about/com/**"]
   workflow_dispatch:
 
 permissions:
@@ -28,10 +28,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: mkdir -p /tmp/ss && gh release download bahan-secsettings -R "${{ github.repository }}" -D /tmp/ss -p SecSettings.apk
       - name: Rakit
-        run: W=/tmp/ss OUT=/tmp/ss_out bash rilis/lab/build_ss681.sh
+        run: W=/tmp/ss OUT=/tmp/ss_out bash rilis/lab/build_ss682.sh
       - name: Terbitkan
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete patch-6.81 -R "${{ github.repository }}" -y --cleanup-tag 2>/dev/null || true
-          gh release create patch-6.81 /tmp/ss_out/*.zip -R "${{ github.repository }}" --target "${{ github.sha }}" -t "patch 6.81 vayu Island" -n "vayu Island (notifikasi, musik, cas) + perbaikan judul vayu Lab."
+          gh release delete patch-6.82 -R "${{ github.repository }}" -y --cleanup-tag 2>/dev/null || true
+          gh release create patch-6.82 /tmp/ss_out/*.zip -R "${{ github.repository }}" --target "${{ github.sha }}" -t "patch 6.82 vayu Island" -n "vayu Island (notifikasi, musik, cas) + perbaikan judul vayu Lab."
