@@ -46,7 +46,7 @@ public class IslandService extends Service {
     String mTitle = "", mArtist = ""; Bitmap mArt; boolean mPlaying; long mPausedAt; long mDur, mPos, mPosAt; float mSpeed = 1;
     String nTitle, nText, nKey; Drawable nIcon; PendingIntent nIntent; long nUntil;
     long chUntil; int chLevel;
-    String vTitle = "", vText = "", vKey; Drawable vIcon; PendingIntent vIntent;
+    final java.util.LinkedHashMap<String, Live> lives = new java.util.LinkedHashMap<>(); Live live; long liveSeq;
     boolean expanded;
 
     public static boolean enabled(Context c) { return Settings.Global.getInt(c.getContentResolver(), K_ON, 0) == 1; }
@@ -74,7 +74,7 @@ public class IslandService extends Service {
             registerReceiver(rx, f, Context.RECEIVER_EXPORTED);
             getContentResolver().registerContentObserver(Settings.Global.getUriFor(K_STYLE), false, obs);
             getContentResolver().registerContentObserver(Settings.Global.getUriFor(K_ON), false, obs);
-            v.setGlass("glass".equals(Settings.Global.getString(getContentResolver(), K_STYLE)));
+            v.setStyle(Settings.Global.getString(getContentResolver(), K_STYLE));
             update();
         } catch (Throwable t) { Log.w(TAG, "create", t); }
     }
@@ -95,7 +95,7 @@ public class IslandService extends Service {
     final ContentObserver obs = new ContentObserver(h) {
         @Override public void onChange(boolean self) {
             if (!enabled(IslandService.this)) { stopSelf(); return; }
-            v.setGlass("glass".equals(Settings.Global.getString(getContentResolver(), K_STYLE)));
+            v.setStyle(Settings.Global.getString(getContentResolver(), K_STYLE));
         }
     };
 
@@ -206,14 +206,26 @@ public class IslandService extends Service {
         } });
     }
     void notifRemoved(final String key) { h.post(new Runnable() { public void run() {
-        if (key.equals(nKey)) { nUntil = 0; update(); }
-        if (key.equals(vKey)) { vKey = null; update(); } } }); }
-    void updateNav(final String t, final String x, final Drawable ic, final PendingIntent pi, final String key) {
+        if (key.equals(nKey)) { nUntil = 0; }
+        if (lives.remove(key) != null) pickLive();
+        update(); } }); }
+    void liveGone(final String key) { h.post(new Runnable() { public void run() { if (lives.remove(key) != null) { pickLive(); update(); } } }); }
+    void updateLive(final Live l) {
         h.post(new Runnable() { public void run() {
-            boolean baru = vKey == null; vTitle = t; vText = x; if (ic != null) vIcon = ic; vIntent = pi; vKey = key;
-            if (baru) expanded = false; update(); } });
+            Live old = lives.get(l.key);
+            l.added = old != null ? old.added : ++liveSeq;
+            if (l.icon == null && old != null) l.icon = old.icon;
+            lives.put(l.key, l);
+            Live prev = live; pickLive();
+            if (prev == null || !prev.key.equals(live.key)) expanded = false;
+            update(); } });
     }
-    void openNav() { try { if (vIntent != null) vIntent.send(); } catch (Throwable t) { } setExpanded(false); }
+    void pickLive() { // navigasi diutamakan, lalu yang paling baru muncul
+        Live best = null;
+        for (Live x : lives.values()) if (best == null || (x.nav && !best.nav) || (x.nav == best.nav && x.added > best.added)) best = x;
+        live = best;
+    }
+    void openNav() { try { if (live != null && live.intent != null) live.intent.send(); } catch (Throwable t) { } setExpanded(false); }
     void openNotif() { try { if (nIntent != null) nIntent.send(); } catch (Throwable t) { } nUntil = 0; update(); }
     void dismissNotif() { nUntil = 0; update(); }
 
@@ -222,7 +234,7 @@ public class IslandService extends Service {
         long now = System.currentTimeMillis();
         if (now < nUntil) return IslandView.NOTIF;
         if (now < chUntil) return IslandView.CHARGE;
-        if (vKey != null) return expanded ? IslandView.NAV_X : IslandView.NAV_C;
+        if (live != null) return expanded ? IslandView.NAV_X : IslandView.NAV_C;
         if (musicActive()) return expanded ? IslandView.MUSIC_X : IslandView.MUSIC_C;
         expanded = false;
         return IslandView.IDLE;

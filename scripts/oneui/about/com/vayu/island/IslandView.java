@@ -61,7 +61,13 @@ public class IslandView extends View {
 
     void setCamera(Rect r) { camCx = r.exactCenterX(); camCy = r.exactCenterY(); camR = Math.min(r.width(), r.height()) / 2f; }
     void setLive(boolean l) { live = l; if (l) invalidate(); }
-    void setGlass(boolean g) { glass = g; if (g) makeBlur(); invalidate(); }
+    boolean liquid;
+    void setStyle(String st) {
+        liquid = "liquid".equals(st); glass = liquid || "glass".equals(st);
+        if (glass) makeBlur();
+        try { if (blur != null) mBlurR.invoke(blur, Math.round(dp(liquid ? 6 : 18))); } catch (Throwable t) { }
+        invalidate();
+    }
     void setArt(Bitmap b) {
         art = b; artSh = null;
         try { if (b != null) { artSh = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
@@ -118,7 +124,7 @@ public class IslandView extends View {
             mBlurR = d.getClass().getMethod("setBlurRadius", int.class);
             mCorner = d.getClass().getMethod("setCornerRadius", float.class);
             mColor = d.getClass().getMethod("setColor", int.class);
-            mBlurR.invoke(d, Math.round(dp(18))); mColor.invoke(d, 0x22000000);
+            mBlurR.invoke(d, Math.round(dp(liquid ? 6 : 18))); mColor.invoke(d, liquid ? 0x00000000 : 0x22000000);
             android.util.Log.i("VayuIsland", "blur aktif");
         } catch (Throwable t) { blur = null; android.util.Log.w("VayuIsland", "blur gagal", t); }
     }
@@ -130,9 +136,9 @@ public class IslandView extends View {
         float wc = Math.min(sw * 0.56f, dp(220)), wx = Math.min(sw - dp(28), dp(380));
         switch (st) {
             case MUSIC_C: case CHARGE: case NAV_C: return new float[]{wc, hc, hc / 2, top};
-            case NAV_X: return new float[]{wx, hc + dp(54), Math.min(dp(32), (hc + dp(54)) / 2), top};
-            case NOTIF: return new float[]{wx, hc + dp(50), Math.min(dp(32), (hc + dp(50)) / 2), top};
-            case MUSIC_X: return new float[]{wx, hc + dp(118), dp(38), top};
+            case NAV_X: return new float[]{wx, hc + dp(s.live != null && s.live.pmax > 0 ? 66 : 54), dp(24), top};
+            case NOTIF: return new float[]{wx, hc + dp(50), dp(24), top};
+            case MUSIC_X: return new float[]{wx, hc + dp(118), dp(30), top};
             default: return new float[]{2 * camR, 2 * camR, camR, camCy - camR};
         }
     }
@@ -174,14 +180,32 @@ public class IslandView extends View {
         rf.set(cx - w / 2, top, cx + w / 2, top + h);
         float pa = 1;
         if (state == IDLE) pa = 1 - p; else if (prevState == IDLE) pa = Math.min(1, p * 5);
-        if (glass && blur != null) {
+        if (liquid && blur != null) {
+            // bayangan halus di bawah pil (mengambang)
+            fill.setColor(Color.argb(Math.round(1 * pa), 0, 0, 0)); fill.setShadowLayer(dp(10), 0, dp(3), Color.argb(Math.round(46 * pa), 0, 0, 0));
+            c.drawRoundRect(rf, r, r, fill); fill.clearShadowLayer();
+            try { blur.setBounds(Math.round(rf.left), Math.round(rf.top), Math.round(rf.right), Math.round(rf.bottom)); mCorner.invoke(blur, r); blur.setAlpha(Math.round(255 * pa)); blur.draw(c); } catch (Throwable t) { }
+            c.save(); path.reset(); path.addRoundRect(rf, r, r, Path.Direction.CW); c.clipPath(path);
+            fill.setShader(null); fill.setColor(Color.argb(Math.round(36 * pa), 255, 255, 255)); c.drawRect(rf, fill);
+            float gh = Math.min(rf.height() * 0.5f, dp(16));
+            fill.setShader(new android.graphics.LinearGradient(0, rf.top, 0, rf.top + gh, Color.argb(Math.round(175 * pa), 255, 255, 255), 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawRect(rf.left, rf.top, rf.right, rf.top + gh, fill);
+            fill.setShader(new android.graphics.LinearGradient(rf.left, 0, rf.left + dp(12), 0, Color.argb(Math.round(70 * pa), 255, 255, 255), 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawRect(rf.left, rf.top, rf.left + dp(12), rf.bottom, fill);
+            fill.setShader(new android.graphics.LinearGradient(0, rf.bottom - dp(14), 0, rf.bottom, 0x00000000, Color.argb(Math.round(62 * pa), 0, 0, 0), Shader.TileMode.CLAMP));
+            c.drawRect(rf.left, rf.bottom - dp(14), rf.right, rf.bottom, fill);
+            fill.setShader(new android.graphics.RadialGradient(rf.centerX(), rf.centerY(), Math.max(rf.width(), rf.height()) * 0.6f,
+                    0x00FFFFFF, Color.argb(Math.round(50 * pa), 255, 255, 255), Shader.TileMode.CLAMP));
+            c.drawRect(rf, fill); fill.setShader(null);
+            c.restore();
+        } else if (glass && blur != null) {
             try { blur.setBounds(Math.round(rf.left), Math.round(rf.top), Math.round(rf.right), Math.round(rf.bottom)); mCorner.invoke(blur, r); blur.setAlpha(Math.round(255 * pa)); blur.draw(c); } catch (Throwable t) { }
             fill.setColor(Color.argb(Math.round(46 * pa), 255, 255, 255)); c.drawRoundRect(rf, r, r, fill);
             line.setColor(Color.argb(Math.round(110 * pa), 255, 255, 255)); c.drawRoundRect(rf, r, r, line);
         } else {
             fill.setColor(glass ? Color.argb(Math.round(225 * pa), 28, 28, 30) : Color.argb(Math.round(255 * pa), 0, 0, 0));
             c.drawRoundRect(rf, r, r, fill);
-            if (glass) { line.setColor(Color.argb(Math.round(70 * pa), 255, 255, 255)); c.drawRoundRect(rf, r, r, line); }
+            if (glass && !liquid) { line.setColor(Color.argb(Math.round(70 * pa), 255, 255, 255)); c.drawRoundRect(rf, r, r, line); }
         }
         c.save(); c.clipRect(rf);
         float oldA = Math.max(0, 1 - p * 4), newA = Math.max(0, Math.min(1, (p - 0.28f) / 0.4f));
@@ -212,21 +236,36 @@ public class IslandView extends View {
                 break;
             }
             case NAV_C: {
+                Live l = s.live; if (l == null) break;
                 float sz = hc - dp(12), y = top + (hc - sz) / 2;
-                icon(c, s.vIcon, L + dp(10), y, sz, al, false);
-                tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tp.setTextSize(sp(14)); tp.setColor(a(0xFF5DCAA5, al));
-                String t = TextUtils.ellipsize(s.vTitle, tp, (R - L) * 0.5f, TextUtils.TruncateAt.END).toString();
+                icon(c, l.icon, L + dp(10), y, sz, al, !l.iconMono && !l.nav);
+                if (l.pmax > 0) ring(c, L + dp(10) + sz / 2, top + hc / 2, sz / 2 + dp(2.5f), l.prog / (float) l.pmax, al);
+                String t = liveShort(l); int col = liveColor(l);
+                tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tp.setTextSize(sp(14)); tp.setColor(a(col, al));
+                t = TextUtils.ellipsize(t, tp, (R - L) * 0.42f, TextUtils.TruncateAt.END).toString();
                 c.drawText(t, R - dp(14) - tp.measureText(t), top + hc / 2 + sp(5), tp);
+                if (l.chrono) tick();
                 break;
             }
             case NAV_X: {
-                float cy = (rf.top + rf.bottom) / 2 + dp(2), isz = dp(42), ix = L + dp(16);
-                icon(c, s.vIcon, ix, cy - isz / 2, isz, al, false);
-                float tx = ix + isz + dp(14), mw = R - dp(20) - tx;
-                tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tp.setTextSize(sp(19)); tp.setColor(a(fg, al));
-                c.drawText(TextUtils.ellipsize(s.vTitle, tp, mw, TextUtils.TruncateAt.END).toString(), tx, cy - dp(2), tp);
+                Live l = s.live; if (l == null) break;
+                float cy = (rf.top + rf.bottom) / 2 + dp(2) - (l.pmax > 0 ? dp(6) : 0), isz = dp(42), ix = L + dp(16);
+                icon(c, l.icon, ix, cy - isz / 2, isz, al, !l.iconMono && !l.nav);
+                float tx = ix + isz + dp(14), right = R - dp(20);
+                if (l.chrono) {
+                    tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tp.setTextSize(sp(17)); tp.setColor(a(liveColor(l), al));
+                    String ct = clock(l); float cw = tp.measureText(ct); c.drawText(ct, right - cw, cy + sp(6), tp); right -= cw + dp(12); tick();
+                }
+                float mw = right - tx;
+                tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tp.setTextSize(sp(l.nav ? 19 : 15)); tp.setColor(a(fg, al));
+                c.drawText(TextUtils.ellipsize(l.title, tp, mw, TextUtils.TruncateAt.END).toString(), tx, cy - dp(2), tp);
                 tp.setTypeface(Typeface.DEFAULT); tp.setTextSize(sp(13)); tp.setColor(a(sub, al));
-                c.drawText(TextUtils.ellipsize(s.vText, tp, mw, TextUtils.TruncateAt.END).toString(), tx, cy + sp(16), tp);
+                c.drawText(TextUtils.ellipsize(l.text, tp, mw, TextUtils.TruncateAt.END).toString(), tx, cy + sp(16), tp);
+                if (l.pmax > 0) {
+                    float py = rf.bottom - dp(14), pl = L + dp(18), pr = R - dp(18);
+                    ip.setColor(a(0x4DFFFFFF, al)); rf2.set(pl, py, pr, py + dp(4)); c.drawRoundRect(rf2, dp(2), dp(2), ip);
+                    ip.setColor(a(0xFFFFFFFF, al)); rf2.set(pl, py, pl + (pr - pl) * Math.min(1f, l.prog / (float) l.pmax), py + dp(4)); c.drawRoundRect(rf2, dp(2), dp(2), ip);
+                }
                 break;
             }
             case NOTIF: {
@@ -272,6 +311,31 @@ public class IslandView extends View {
         }
     }
     final RectF rf2 = new RectF();
+
+    void tick() { long now = System.currentTimeMillis(); postInvalidateDelayed(1000 - now % 1000 + 5); }
+
+    static String clock(Live l) {
+        long ms = l.countdown ? l.when - System.currentTimeMillis() : System.currentTimeMillis() - l.when;
+        long sec = Math.max(0, ms / 1000), h = sec / 3600, m = (sec / 60) % 60, s2 = sec % 60;
+        return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s2) : String.format(java.util.Locale.US, "%d:%02d", m, s2);
+    }
+    static String liveShort(Live l) {
+        if (l.chrono) return clock(l);
+        if (l.pmax > 0) return Math.round(100f * l.prog / l.pmax) + "%";
+        return l.title;
+    }
+    static int liveColor(Live l) {
+        if (android.app.Notification.CATEGORY_CALL.equals(l.cat)) return 0xFF5DCAA5;
+        if (l.nav) return 0xFF5DCAA5;
+        if (l.chrono) return 0xFFEF9F27;
+        return 0xFFFFFFFF;
+    }
+    void ring(Canvas c, float cx, float cy, float rad, float f, float al) {
+        line.setStrokeWidth(dp(2)); line.setColor(a(0x40FFFFFF, al)); c.drawCircle(cx, cy, rad, line);
+        line.setColor(a(0xFFFFFFFF, al)); rf2.set(cx - rad, cy - rad, cx + rad, cy + rad);
+        line.setStrokeCap(Paint.Cap.ROUND); c.drawArc(rf2, -90, 360 * Math.max(0, Math.min(1, f)), false, line);
+        line.setStrokeCap(Paint.Cap.BUTT); line.setStrokeWidth(dp(1));
+    }
 
     void icon(Canvas c, Drawable d, float x, float y, float sz, float al, boolean round) {
         if (d == null) return;

@@ -146,14 +146,15 @@ public class LabActivity extends Activity {
                     if (on) com.vayu.island.IslandService.start(LabActivity.this); else com.vayu.island.IslandService.stop(LabActivity.this);
                 } catch (Throwable t) { Toast.makeText(LabActivity.this, "Gagal: " + t, Toast.LENGTH_LONG).show(); }
             } });
-        c3.addView(row("vayu Island", "Pil di kamera depan: notifikasi, musik, cas. Menggantikan pop-up notifikasi", is, null));
-        final String[] st = {"Hitam", "Kaca"};
-        final String cur = "glass".equals(android.provider.Settings.Global.getString(cr, "vayu_island_style")) ? st[1] : st[0];
-        c3.addView(row("Gaya island", cur, null, new View.OnClickListener() { public void onClick(View v) {
-            int sel = "glass".equals(android.provider.Settings.Global.getString(cr, "vayu_island_style")) ? 1 : 0;
-            new AlertDialog.Builder(LabActivity.this).setTitle("Gaya island").setSingleChoiceItems(st, sel, new android.content.DialogInterface.OnClickListener() {
+        c3.addView(row("vayu Island", "Pil di kamera depan: notifikasi, musik, cas, navigasi, timer, download, pesanan. Menggantikan pop-up notifikasi", is, null));
+        final String[] st = {"Hitam", "Kaca", "Liquid glass"}; final String[] sv2 = {"black", "glass", "liquid"};
+        String cs = android.provider.Settings.Global.getString(cr, "vayu_island_style"); int ci = 0;
+        for (int i = 0; i < sv2.length; i++) if (sv2[i].equals(cs)) ci = i;
+        final int sel0 = ci;
+        c3.addView(row("Gaya island", st[ci], null, new View.OnClickListener() { public void onClick(View v) {
+            new AlertDialog.Builder(LabActivity.this).setTitle("Gaya island").setSingleChoiceItems(st, sel0, new android.content.DialogInterface.OnClickListener() {
                 public void onClick(android.content.DialogInterface d, int w) {
-                    android.provider.Settings.Global.putString(cr, "vayu_island_style", w == 1 ? "glass" : "black"); d.dismiss(); recreate(); } })
+                    android.provider.Settings.Global.putString(cr, "vayu_island_style", sv2[w]); d.dismiss(); recreate(); } })
                 .setNegativeButton(android.R.string.cancel, null).show(); } }));
         root.addView(c3);
 
