@@ -1,0 +1,201 @@
+name: Extract Samsung Face HAL candidates
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Samsung cached firmware release tag
+        required: true
+        default: sumber-sam-SM-G990B-G990BXXSLIZH2
+      source_ref:
+        description: Branch containing the One UI unpack script
+        required: true
+        default: oneui-port
+
+permissions:
+  contents: write
+
+env:
+  SOURCE_REPO: lyanteo/vayu-coloros-port
+  LPUNPACK_REF: 63c4015d6925a05f5e6f631795636a3c25d7c7f8
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout source unpack script
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ inputs.source_ref }}
+          path: source
+          sparse-checkout: scripts/oneui/sam_unpack.sh
+
+      - name: Install extraction tools
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            android-sdk-libsparse-utils erofs-utils e2fsprogs lz4 zstd brotli \
+            file unzip python3 p7zip-full
+          mkdir -p "$HOME/tools"
+          curl -fsSL -o "$HOME/tools/lpunpack.py" \
+            "https://raw.githubusercontent.com/unix3dgforce/lpunpack/$LPUNPACK_REF/lpunpack.py"
+          sha256sum "$HOME/tools/lpunpack.py"
+
+      - name: Download cached Samsung parts on the runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/sam"
+          gh release download "$SOURCE_TAG" \
+            --repo "$SOURCE_REPO" \
+            --pattern 'fw.zip.part*' \
+            --pattern 'md5.txt' \
+            --dir "$RUNNER_TEMP/sam" \
+            --clobber
+          mapfile -t parts < <(find "$RUNNER_TEMP/sam" -maxdepth 1 -type f -name 'fw.zip.part*' | sort -V)
+          test "${#parts[@]}" -gt 0
+          cat "${parts[@]}" > "$RUNNER_TEMP/sam/fw.zip"
+          expected=$(awk 'NF { print $1; exit }' "$RUNNER_TEMP/sam/md5.txt")
+          test "${#expected}" -eq 32
+          echo "$expected  $RUNNER_TEMP/sam/fw.zip" | md5sum -c -
+
+      - name: Unpack Samsung images and retain vendor images
+        run: |
+          set -euxo pipefail
+          python3 - "$RUNNER_TEMP/sam_unpack_keep.sh" source/scripts/oneui/sam_unpack.sh <<'PY'
+          import pathlib
+          import sys
+
+          output, source = map(pathlib.Path, sys.argv[1:])
+          lines = source.read_text().splitlines(keepends=True)
+          kept = [
+              line for line in lines
+              if not line.strip().startswith('rm -f "$OUT"/img/{vendor,odm,vendor_dlkm')
+          ]
+          if len(kept) == len(lines):
+              raise SystemExit("vendor-image deletion line was not found")
+          output.write_text("".join(kept))
+          PY
+          chmod +x "$RUNNER_TEMP/sam_unpack_keep.sh"
+          TOOLS="$HOME/tools" "$RUNNER_TEMP/sam_unpack_keep.sh" \
+            "$RUNNER_TEMP/sam/fw.zip" "$RUNNER_TEMP/work/sam"
+          find "$RUNNER_TEMP/work/sam/img" -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
+
+      - name: Collect Face HAL and service candidates
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/mnt"
+          shopt -s nullglob
+
+          cleanup_mount() {
+            if mountpoint -q "$RUNNER_TEMP/mnt"; then
+              sudo umount "$RUNNER_TEMP/mnt" || sudo umount -l "$RUNNER_TEMP/mnt"
+            fi
+          }
+          trap cleanup_mount EXIT
+
+          for image in "$RUNNER_TEMP/work/sam/img"/*.img; do
+            [ -f "$image" ] || continue
+            cleanup_mount
+            image_name=$(basename "$image" .img)
+            case "$image_name" in
+              vendor*) root=vendor ;;
+              system*) root=system ;;
+              system_ext*) root=system_ext ;;
+              product*) root=product ;;
+              *) continue ;;
+            esac
+
+            raw="$image"
+            kind=$(file -b "$raw" || true)
+            if echo "$kind" | grep -qi 'Android sparse'; then
+              raw="$RUNNER_TEMP/${image_name}.raw.img"
+              simg2img "$image" "$raw"
+              kind=$(file -b "$raw" || true)
+            fi
+            case "$kind" in
+              *ext2*|*ext3*|*ext4*)
+                sudo mount -o loop,ro,noload "$raw" "$RUNNER_TEMP/mnt" || continue
+                ;;
+              *EROFS*)
+                sudo mount -t erofs -o loop,ro "$raw" "$RUNNER_TEMP/mnt" || continue
+                ;;
+              *) continue ;;
+            esac
+
+            while IFS= read -r -d '' source; do
+              rel=${source#"$RUNNER_TEMP/mnt/"}
+              destination="$RUNNER_TEMP/out/$root/$rel"
+              sudo mkdir -p "$(dirname "$destination")"
+              sudo cp -a "$source" "$destination"
+              sudo chown -R "$USER":"$USER" "$destination"
+            done < <(
+              find "$RUNNER_TEMP/mnt" -type f \( \
+                -path '*/bin/*face*' -o \
+                -path '*/bin/*faced*' -o \
+                -path '*/bin/*biometric*' -o \
+                -path '*/bin/hw/*face*' -o \
+                -path '*/bin/hw/*biometric*' -o \
+                -name 'android.hardware.biometrics.face@1.0.so' -o \
+                -name 'vendor.samsung.hardware.biometrics.face@2.0.so' -o \
+                -name 'vendor.samsung.hardware.biometrics.face@3.0.so' -o \
+                -name 'libsecfr*.so' -o \
+                -name 'libteecl.so' -o \
+                -name 'libFace*.so' -o \
+                -name 'libface*.so' -o \
+                -path '*/etc/init/*face*' -o \
+                -path '*/etc/init/*biometric*' -o \
+                -path '*/etc/vintf/*face*' -o \
+                -path '*/etc/vintf/*biometric*' -o \
+                -path '*/etc/permissions/*face*' -o \
+                -path '*/etc/permissions/*biometric*' \
+              \) -print0
+            )
+            cleanup_mount
+          done
+
+          find "$RUNNER_TEMP/out" -type f -print | sort > "$RUNNER_TEMP/out/file-list.txt"
+          test -s "$RUNNER_TEMP/out/file-list.txt"
+          sha256sum $(find "$RUNNER_TEMP/out" -type f ! -name file-list.txt ! -name sha256sums.txt | sort) > "$RUNNER_TEMP/out/sha256sums.txt"
+          cat "$RUNNER_TEMP/out/file-list.txt"
+          cat "$RUNNER_TEMP/out/sha256sums.txt"
+
+      - name: Package candidate files
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP/out"
+          cat > README.txt <<EOF
+          Candidate Samsung Face HAL files extracted from SM-G990B ${{ inputs.source_tag }}.
+          This is an audit package, not a flashable ROM or KernelSU module.
+          It is not installed automatically and must not be applied without checking
+          ABI, VINTF, init, SELinux, camera HAL, and framework compatibility.
+          Current vayu logs show the Samsung ISehBiometricsFace service is absent.
+          EOF
+          zip -qr "$GITHUB_WORKSPACE/face-hal-candidates.zip" .
+          sha256sum "$GITHUB_WORKSPACE/face-hal-candidates.zip"
+          unzip -l "$GITHUB_WORKSPACE/face-hal-candidates.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: face-hal-candidates
+          path: face-hal-candidates.zip
+          if-no-files-found: error
+
+      - name: Publish audit release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
+        run: |
+          set -euxo pipefail
+          tag="face-hal-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" face-hal-candidates.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --title "Samsung Face HAL candidates from $SOURCE_TAG" \
+            --notes "Audit-only candidate files. No phone partition is changed and no installation is performed."
