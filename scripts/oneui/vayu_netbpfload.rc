@@ -1,0 +1,8 @@
+# vayu (kernel 4.19 E404): modul Tethering 25Q2 di platform API 36 menuntut kernel >= 5.4.
+# netbpfload & libnetd_updatable ditambal: versi kernel = 4.19.404 (abaikan uname palsu 5.15),
+# api loader = 35 untuk PROGRAM (varian 4_19/4_14 resmi Google "Android 15 + kernel 4.19"), map tetap API 36,
+# cek "25Q2 butuh 5.4" dan cek device file .o dilewati.
+# Di-bind sebelum trigger load-bpf-programs (antrian sesudah post-fs-data); netd mulai sesudahnya.
+on post-fs-data
+    mount none /system/bin/netbpfload_vayu /apex/com.android.tethering/bin/netbpfload bind
+    mount none /system/lib64/libnetd_updatable_vayu.so /apex/com.android.tethering/lib64/libnetd_updatable.so bind

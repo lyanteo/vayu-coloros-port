@@ -1,0 +1,52 @@
+# vayu: perbaikan kepemilikan file data sistem (log 2026-11-30 #20).
+# /data/system/locksettings.db ditemukan milik root:root 0600 (kosong) -> system_server (uid system)
+# tidak bisa membukanya -> TrustManagerService crash di boot phase 500.
+on post-fs-data
+    chown system system /data/system/locksettings.db
+    chmod 0600 /data/system/locksettings.db
+    chown system system /data/system/locksettings.db-wal
+    chown system system /data/system/locksettings.db-shm
+    chown system system /data/system/locksettings.db-journal
+
+# Diagnosa: /proc/sysrq-trigger hanya untuk root (init.rc Samsung memberi grup system izin tulis).
+# Boot 2026-11-30 #21 di-crash lewat "sysrq c" ~2 detik setelah boot selesai; kalau system_server
+# yang menulis, sekarang gagal dan pelakunya tercatat di logcat.
+on post-fs-data
+    chown root root /proc/sysrq-trigger
+    chmod 0200 /proc/sysrq-trigger
+
+# Mode debug: boot gagal -> otomatis ke recovery (lihat /system/bin/vayu_bcb.sh)
+service vayu_bcb_arm /system/bin/sh /system/bin/vayu_bcb.sh arm
+    user root
+    group root system
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+service vayu_bcb_clear /system/bin/sh /system/bin/vayu_bcb.sh clear
+    user root
+    group root system
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+on post-fs
+    start vayu_bcb_arm
+
+on property:sys.boot_completed=1
+    start vayu_bcb_clear
+
+# Mode debug: logcat langsung ke file selama boot (lihat /system/bin/vayu_livelog.sh)
+service vayu_livelog /system/bin/sh /system/bin/vayu_livelog.sh
+    user root
+    group root log system
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+on post-fs-data
+    start vayu_livelog
+
+# Mode debug: log qcrild (RILQ, termasuk modul data) ke logcat radio
+on post-fs-data
+    setprop persist.vendor.radio.adb_log_on 1

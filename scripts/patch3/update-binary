@@ -1,0 +1,35 @@
+#!/sbin/sh
+# Patch 3: pasang/perbarui pencatat log pra-init di boot.img yang SEDANG terpasang (kernel tidak diganti).
+OUTFD="/proc/self/fd/$2"; ZIP="$3"
+ui_print() { echo "ui_print $1" >> "$OUTFD"; echo "ui_print" >> "$OUTFD"; }
+abort() { ui_print "GAGAL: $1"; exit 1; }
+DEVNAME=$(getprop ro.product.device); [ -z "$DEVNAME" ] && DEVNAME=$(getprop ro.build.product)
+case "$DEVNAME" in vayu|bhima) ;; *) abort "khusus POCO X3 Pro (vayu), terdeteksi: $DEVNAME";; esac
+T=/tmp/patch3; rm -rf $T; mkdir -p $T/w; cd $T || abort tmp
+unzip -o "$ZIP" 'bin/*' initwrap.sh MODE >/dev/null 2>&1 || abort "gagal membuka zip"
+chmod 755 bin/*; MB=$T/bin/magiskboot; MODE=$(cat $T/MODE)
+BOOT=/dev/block/bootdevice/by-name/boot
+cd $T/w
+dd if=$BOOT of=boot.img bs=4194304 2>/dev/null || abort "baca boot"
+$MB unpack -h boot.img >/dev/null 2>&1 || abort "unpack boot.img"
+[ -f ramdisk.cpio ] || abort "boot.img tidak punya ramdisk"
+if [ "$MODE" = pasang ]; then
+  ui_print "Memasang pencatat log pra-init (kernel tetap)..."
+  if $MB cpio ramdisk.cpio "exists init.real" >/dev/null 2>&1; then
+    ui_print "  sudah pernah dipasang -> diperbarui"
+  else
+    $MB cpio ramdisk.cpio "mv init init.real" >/dev/null 2>&1 || abort "init tidak ada di ramdisk"
+  fi
+  $MB cpio ramdisk.cpio "mkdir 0755 vayu" "add 0755 vayu/busybox $T/bin/busybox" "add 0750 init $T/initwrap.sh" >/dev/null 2>&1 || abort "ubah ramdisk"
+  grep -q 'init_fatal_reboot_target' header || sed -i 's/^cmdline=.*/& androidboot.init_fatal_reboot_target=recovery/' header
+else
+  ui_print "Menghapus pencatat log pra-init..."
+  $MB cpio ramdisk.cpio "exists init.real" >/dev/null 2>&1 || abort "patch 3 tidak terpasang"
+  $MB cpio ramdisk.cpio "rm init" "mv init.real init" "rm -r vayu" >/dev/null 2>&1 || abort "ubah ramdisk"
+fi
+$MB repack boot.img new.img >/dev/null 2>&1 || abort "repack boot.img"
+dd if=new.img of=$BOOT bs=4194304 2>/dev/null || abort "tulis boot"
+sync; cd /; rm -rf $T
+ui_print "Selesai. Reboot System."
+[ "$MODE" = pasang ] && ui_print "Setelah gagal boot: masuk TWRP, Install ambil_log_oneui_vayu.zip"
+exit 0

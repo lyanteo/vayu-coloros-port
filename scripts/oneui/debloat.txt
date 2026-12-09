@@ -1,0 +1,94 @@
+# Pola nama folder di system/app & system/priv-app yang dibuang (hemat ruang super).
+# Sengaja konservatif: hanya aplikasi tambahan, bukan komponen framework.
+Bixby*
+BixbyVision*
+BixbyWakeup*
+SamsungPay*
+SPayFramework
+PaymentFramework
+SamsungWallet*
+AREmoji*
+AREmojiEditor
+ARZone
+ARDrawing
+AvatarEmojiSticker*
+GameHome
+GameOptimizingService
+GameTools*
+Netflix*
+Facebook*
+FBAppManager*
+FBInstaller*
+FBServices
+OneDrive*
+LinkedIn*
+Office*
+MSSkype*
+SmartSwitch*
+KidsHome*
+SamsungKids*
+Tips
+SamsungFree
+SmartTutor
+DigitalWellbeing
+LiveTranscribe
+SamsungVideoPlayer*
+SamsungMembers*
+SamsungTV*
+SamsungPassAutofill*
+SamsungPass
+# --- tahap 2: supaya muat di super vayu (8,5 GB) ---
+# kamera Samsung tidak jalan tanpa HAL Samsung -> pakai GCam
+SamsungCamera*
+CameraExtensions*
+SamsungTTSVoice_*
+SBrowser*
+SecVideoEditor*
+VideoEditor*
+PhotoEditor*
+SamsungHealth*
+SHealth*
+SmartThings*
+SmartThingsKit*
+GalaxyWearable*
+Upday*
+Spotify*
+StickerCenter*
+StickerFaceAR*
+ARCore*
+LinkToWindows*
+MicrosoftLinkToWindows*
+YourPhone*
+SamsungCloud*
+SamsungCalendar*
+SamsungNotes*
+SamsungMusic*
+# folder aplikasi pra-pasang / tersembunyi (bisa dipasang ulang dari Store)
+hidden/*
+preload/*
+# Google (bisa dipasang ulang dari Play Store)
+Chrome*
+YouTube*
+YTMusic*
+Maps
+Gmail2
+Photos
+Duo
+Meet
+Drive
+Videos
+Velvet
+# --- tahap 3 (dari laporan run #5) ---
+OCRDataProvider
+SamsungSmartSuggestions
+PhotoRemasterService
+TalkbackSE
+SamsungIntelliVoiceServices
+DressRoom
+SmartReminder
+SingleTakeService
+# Google Messages (SMS tetap lewat Samsung Messages)
+Messages
+SpeechServicesByGoogle
+# KnoxGuard bisa memblokir HP non-Samsung ("custom ROM") -> buang
+KnoxGuard*

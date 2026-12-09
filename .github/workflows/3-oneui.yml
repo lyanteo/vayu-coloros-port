@@ -1,0 +1,234 @@
+name: 3 - Rakit One UI 8 untuk vayu
+
+on:
+  push:
+    branches: [oneui-port]
+    paths: ["scripts/oneui/**", ".github/workflows/3-oneui.yml"]
+  workflow_dispatch:
+    inputs:
+      sam_url:
+        description: "Link firmware Samsung (zip). Kosongkan = unduh otomatis dari server Samsung"
+        default: ""
+      sam_model:
+        description: "Model Samsung sumber"
+        default: "SM-G990B"
+      sam_region:
+        description: "CSC/region"
+        default: "EUX"
+      base_url:
+        description: "ROM MIUI vayu Android 11 (recovery zip, murni)"
+        default: "https://bigota.d.miui.com/V12.5.9.0.RJUMIXM/miui_VAYUGlobal_V12.5.9.0.RJUMIXM_bddf74b11e_11.0.zip"
+      crdroid_url:
+        description: "ROM crDroid 12.x vayu (Android 16) - sumber modul jaringan BPF yang jalan di kernel 4.14"
+        default: "https://downloads.sourceforge.net/project/crdroid/vayu/12.x/crDroidAndroid-16.0-20260930-vayu-v12.12.zip"
+      only_patch:
+        description: "Hanya buat zip patch (tanpa super.img)"
+        type: boolean
+        default: true
+      debug:
+        description: "Mode debug (adb tanpa izin, SELinux permissive, log boot)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  SAM_URL: ${{ inputs.sam_url || '' }}
+  SAM_MODEL: ${{ inputs.sam_model || 'SM-G990B' }}
+  SAM_REGION: ${{ inputs.sam_region || 'EUX' }}
+  BASE_URL: ${{ inputs.base_url || 'https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/V14.0.3.0.TJUMIXM/miui_VAYUGlobal_V14.0.3.0.TJUMIXM_6be397120d_13.0.zip' }}
+  BASE_MIRROR: https://bigota.d.miui.com/V14.0.3.0.TJUMIXM/miui_VAYUGlobal_V14.0.3.0.TJUMIXM_6be397120d_13.0.zip
+  BASE_MD5: 6be397120d067503152330f6266eb121
+  CRD_URL: ${{ inputs.crdroid_url || 'https://downloads.sourceforge.net/project/crdroid/vayu/12.x/crDroidAndroid-16.0-20260930-vayu-v12.12.zip' }}
+  ONLY_PATCH: ${{ inputs.only_patch && '1' || '0' }}
+  DEBUG: ${{ (github.event_name == 'push' || inputs.debug) && '1' || '0' }}
+
+jobs:
+  rakit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kosongkan disk runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules /opt/microsoft /opt/google || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          sudo swapoff -a && sudo rm -f /mnt/swapfile /swapfile || true
+          df -h / /mnt
+
+      - name: Pasang alat
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq erofs-utils secilc p7zip-full zip android-sdk-libsparse-utils lz4 zstd brotli e2fsprogs attr python3-setools cpio file unzip python3 aria2 binutils >/dev/null
+          mkdir -p ~/tools
+          curl -fsSL -o ~/tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
+          curl -fsSL -o ~/tools/lpunpack.py https://raw.githubusercontent.com/unix3dgforce/lpunpack/master/lpunpack.py
+          PDG=$(curl -fsSL https://api.github.com/repos/ssut/payload-dumper-go/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if 'linux_amd64' in a['name']][0])") || true
+          curl -fsSL "$PDG" | sudo tar -xz -C /usr/local/bin payload-dumper-go || echo "::warning::payload-dumper-go gagal dipasang"
+          # zstd statis arm64 untuk flasher super.img di TWRP (dikompilasi dengan zig)
+          (
+            set -e
+            pip3 install -q --break-system-packages ziglang
+            git clone -q --depth 1 -b v1.5.6 https://github.com/facebook/zstd /tmp/zstd
+            printf '#!/bin/sh\nexec python3 -m ziglang cc -target aarch64-linux-musl "$@"\n' > /tmp/zcc && chmod +x /tmp/zcc
+            make -C /tmp/zstd/programs zstd CC=/tmp/zcc LDFLAGS=-static HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0 -j4 >/dev/null
+            cp /tmp/zstd/programs/zstd ~/tools/zstd-arm64 && file ~/tools/zstd-arm64
+            # perekam log pra-init (ramdisk) + pengganti ramdisk di boot terpasang (zip TWRP)
+            python3 -m ziglang cc -target aarch64-linux-musl -static -Os -s -o ~/tools/vayulog-arm64 scripts/oneui/vayulog.c
+            python3 -m ziglang cc -target aarch64-linux-musl -static -Os -s -o ~/tools/rdswap-arm64 scripts/oneui/rdswap.c
+            python3 -m ziglang cc -target aarch64-linux-musl -static -Os -s -o ~/tools/bpfwrap-arm64 scripts/oneui/bpfwrap.c
+            file ~/tools/vayulog-arm64 ~/tools/rdswap-arm64
+          ) || echo "::warning::gagal membuat zstd arm64, varian super.img dilewati"
+          chmod +x tools/bin/* scripts/*.sh scripts/oneui/*.sh
+          MURL=$(curl -fsSL https://api.github.com/repos/topjohnwu/Magisk/releases/latest | python3 -c "import json,sys;print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.apk')][0])")
+          curl -fsSL -o /tmp/magisk.apk "$MURL"
+          unzip -p /tmp/magisk.apk lib/x86_64/libmagiskboot.so > /tmp/magiskboot
+          sudo install -m 755 /tmp/magiskboot /usr/local/bin/magiskboot
+          # pengunduh firmware Samsung (protokol FUS terbaru)
+          curl -fsSL https://api.github.com/repos/topjohnwu/samloader-rs/releases/latest > /tmp/sl.json
+          python3 - <<'EOF'
+          import json
+          a = json.load(open('/tmp/sl.json'))['assets']
+          print("\n".join(x['name'] for x in a))
+          u = [x['browser_download_url'] for x in a if 'linux' in x['name'].lower() and ('x86_64' in x['name'] or 'amd64' in x['name'])]
+          open('/tmp/sl_url', 'w').write(u[0] if u else '')
+          EOF
+          SLU=$(cat /tmp/sl_url)
+          if [ -n "$SLU" ]; then
+            curl -fsSL -o /tmp/sl.bin "$SLU"
+            case "$SLU" in
+              *.tar.gz|*.tgz) mkdir -p /tmp/slx && tar -xzf /tmp/sl.bin -C /tmp/slx && sudo install -m 755 "$(find /tmp/slx -type f -name 'samloader*' | head -n1)" /usr/local/bin/samloader ;;
+              *.zip) mkdir -p /tmp/slx && unzip -q /tmp/sl.bin -d /tmp/slx && sudo install -m 755 "$(find /tmp/slx -type f -name 'samloader*' | head -n1)" /usr/local/bin/samloader ;;
+              *) sudo install -m 755 /tmp/sl.bin /usr/local/bin/samloader ;;
+            esac
+          else
+            cargo install samloader --root /tmp/cargo && sudo install -m 755 /tmp/cargo/bin/samloader /usr/local/bin/samloader
+          fi
+          samloader --version || true
+
+      - name: Unduh & bongkar MIUI 14 Android 13 (base vendor murni, VNDK 30)
+        timeout-minutes: 75
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dl
+          TAG=sumber-miui-$(basename "$BASE_URL" | grep -o 'V1[0-9.]*[A-Z]*' | head -n1)
+          if ! bash scripts/oneui/cache.sh get "$TAG" dl/base.zip; then
+            # dua server sekaligus + progres tiap 30 detik; koneksi < 300 KB/s diganti
+            printf '%s\t%s\n  out=base.zip\n  dir=dl\n' "$BASE_URL" "$BASE_MIRROR" > /tmp/miui.uri
+            aria2c -i /tmp/miui.uri -x 16 -s 16 -k 4M \
+              --summary-interval=30 --console-log-level=warn --download-result=hide \
+              --lowest-speed-limit=300K --timeout=60 --max-tries=0 --retry-wait=5 --uri-selector=adaptive
+            echo "$BASE_MD5  dl/base.zip" | md5sum -c -
+            bash scripts/oneui/cache.sh put "$TAG" dl/base.zip "MIUI vayu $(basename "$BASE_URL")"
+          fi
+          echo "$BASE_MD5  dl/base.zip" | md5sum -c -
+          SKIP_EXTRACT=1 bash scripts/unpack.sh dl/base.zip work/base
+          cp work/base/zip/META-INF/com/google/android/update-binary work/base/update-binary
+          rm -rf work/base/zip
+          ls -lh work/base/img; ls work/base/meta || true
+          df -h /
+
+      - name: Unduh & bongkar firmware Samsung (One UI 8)
+        timeout-minutes: 120
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dl/sam
+          samloader --help || true
+          samloader check --help || true
+          samloader download --help || true
+          # samloader 2.x: opsi setelah subperintah; versi lama: sebelum
+          sl() { local c="$1"; shift; samloader "$c" -m "$SAM_MODEL" -r "$SAM_REGION" "$@" || samloader -m "$SAM_MODEL" -r "$SAM_REGION" "$c" "$@"; }
+          if [ -n "$SAM_URL" ]; then
+            KEY=url-$(echo -n "$SAM_URL" | md5sum | cut -c1-10)
+          else
+            sl check-update | tee dl/sam/versi.txt || true
+            KEY=$(grep -oE '[A-Z0-9]{8,}/[A-Z0-9]{8,}(/[A-Z0-9]*)?' dl/sam/versi.txt | head -n1 | cut -d/ -f1)
+            [ -n "$KEY" ] || { echo "::error::Gagal cek versi firmware Samsung (lihat bantuan samloader di atas). Isi sam_url manual."; exit 1; }
+          fi
+          TAG="sumber-sam-$SAM_MODEL-$KEY"
+          echo "cache tag: $TAG"
+          if ! bash scripts/oneui/cache.sh get "$TAG" dl/sam/fw.zip; then
+            if [ -n "$SAM_URL" ]; then
+              bash scripts/dl.sh "$SAM_URL" dl/sam/fw.zip
+            else
+              sl download -d dl/sam
+              ls -lh dl/sam
+              mv "$(ls -S dl/sam/* | grep -v versi | head -n1)" dl/sam/fw.zip
+            fi
+            bash scripts/oneui/cache.sh put "$TAG" dl/sam/fw.zip "Firmware $SAM_MODEL $KEY"
+          fi
+          bash scripts/oneui/sam_unpack.sh dl/sam/fw.zip work/sam
+          df -h /
+
+      - name: Unduh & bongkar crDroid 12.x vayu (modul BPF untuk kernel 4.14)
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dl
+          TAG="sumber-crdroid-$(basename "$CRD_URL" .zip | tr -c 'A-Za-z0-9.\n-' '_' | cut -c1-60)"
+          if ! bash scripts/oneui/cache.sh get "$TAG" dl/crd.zip; then
+            curl -fL --retry 5 --retry-delay 5 -o dl/crd.zip "$CRD_URL"
+            unzip -tq dl/crd.zip >/dev/null || { echo "::error::zip crDroid rusak / bukan zip"; exit 1; }
+            bash scripts/oneui/cache.sh put "$TAG" dl/crd.zip "crDroid vayu $(basename "$CRD_URL")"
+          fi
+          SKIP_EXTRACT=1 bash scripts/unpack.sh dl/crd.zip work/crd
+          find work/crd/img -maxdepth 1 -type f ! -name 'system.img' -delete
+          rm -rf work/crd/zip
+          ls -lh work/crd/img
+          df -h /
+
+      - name: Rakit
+        run: |
+          sudo -E env DEBUG=$DEBUG ONLY_PATCH=$ONLY_PATCH PATH="$PATH" TOOLS="$HOME/tools" bash scripts/oneui/build.sh
+          sudo chown -R "$USER" out work laporan-oneui.md || true
+          cat laporan-oneui.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Simpan laporan ke branch 'laporan-oneui'
+        if: always()
+        run: |
+          mkdir -p /tmp/lap
+          cp laporan-oneui.md /tmp/lap/ 2>/dev/null || echo "Rakit gagal sebelum laporan dibuat." > /tmp/lap/laporan-oneui.md
+          for f in work/sam/zip_list.txt work/sam/ap_list.txt work/sam/super_info.txt work/sam/img_list.txt work/base/img_list.txt dl/sam/versi.txt; do
+            [ -f "$f" ] && cp "$f" "/tmp/lap/$(echo "$f" | tr '/' '_')"
+          done
+          echo "run ${{ github.run_number }} — status: ${{ job.status }} — $(date -u)" > /tmp/lap/STATUS.txt
+          df -h / >> /tmp/lap/STATUS.txt
+          cd /tmp/lap
+          git init -q -b laporan-oneui
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Laporan One UI run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" laporan-oneui
+
+      - name: Terbitkan sebagai Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="oneui-${{ github.run_number }}"
+          if [ "$ONLY_PATCH" = 1 ]; then
+          cat > notes.md <<EOF
+          Patch 4 One UI 8 vayu: semua domain SELinux permissive (init Samsung memaksa Enforcing).
+          Unduh HANYA *_patch4_permissive.zip (dan ambil_log_oneui_vayu.zip kalau belum punya).
+          TWRP -> Install -> *_patch4_permissive.zip -> Reboot System. Boot.img patch 3 (perekam log) tetap.
+          Kalau gagal boot: TWRP -> Install ambil_log_oneui_vayu.zip -> kirim /sdcard/oneui_log/.
+          EOF
+          else
+          cat > notes.md <<EOF
+          One UI 8 vayu v6 (bangun ulang bersih): One UI 8.0 Galaxy S21 FE di atas vendor MIUI 14 (A13, VNDK 30) asli vayu,
+          + semua perbaikan relevan dari port renoir. Kernel yang terpasang (mis. E404 4.19) DIPERTAHANKAN. Debug: $DEBUG
+          **Uji coba. Bisa bootloop.** Untuk TWRP, tanpa PC.
+
+          1. Pastikan kernel yang mau dipakai (E404 4.19) SUDAH terpasang di boot.
+          2. Unduh *_super.7z.001, *_super.7z.002, *_flasher_superimg.zip, ambil_log_oneui_vayu.zip ke SATU folder (microSD).
+          3. ZArchiver: buka *_super.7z.001 -> Extract -> super.img.zst (cek MD5 dengan super.img.zst.md5). Zip flasher JANGAN diekstrak.
+          4. TWRP -> Install -> *_flasher_superimg.zip (super + vbmeta + ramdisk port ke boot terpasang; kernel & dtbo tetap).
+          5. TWRP -> Wipe -> Format Data -> ketik yes. Reboot System. Boot pertama 5-10 menit.
+          6. Kalau gagal: Power+Vol Atas -> TWRP -> Install ambil_log_oneui_vayu.zip -> kirim folder terbaru di /sdcard/oneui_log/.
+          EOF
+          fi
+          gh release create "$TAG" out/* --prerelease --title "One UI 8 vayu – uji #${{ github.run_number }}" --notes-file notes.md

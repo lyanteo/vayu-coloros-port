@@ -16,3 +16,9 @@ plus laporan cek otomatis (VINTF ganda, library hilang, sisa prop sweet, ukuran 
 
 Resep: system/system_ext/product ColorOS (erofs, apa adanya) + vendor/odm/boot vayu dari port HyperOS
 + isi odm OPLUS dari port sweet + baris fstab erofs + mode debug.
+
+## One UI 8 (branch `oneui-port`)
+`Actions > 3 - Rakit One UI 8 untuk vayu`. Juga jalan otomatis tiap push ke `scripts/oneui/**`.
+Sumber: firmware Galaxy S21 FE Snapdragon (SM-G990B, One UI 8 / Android 16).
+Base: **MIUI V12.5.9.0.RJUMIXM (Android 11) murni** — vendor/odm/boot tidak dicampur apa pun selain baris fstab dan mode debug.
+Laporan tiap run ada di branch `laporan-oneui`; hasil flash di Release `oneui-N`.
