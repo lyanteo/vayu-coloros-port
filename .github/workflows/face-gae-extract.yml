@@ -1,0 +1,188 @@
+name: Extract Samsung Face/SAIV models
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Samsung cached firmware release tag
+        required: true
+        default: sumber-sam-SM-G990B-G990BXXSLIZH2
+      source_ref:
+        description: Branch containing the One UI unpack script
+        required: true
+        default: oneui-port
+
+permissions:
+  contents: write
+
+env:
+  SOURCE_REPO: lyanteo/vayu-coloros-port
+  LPUNPACK_REF: 63c4015d6925a05f5e6f631795636a3c25d7c7f8
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout source unpack script
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ inputs.source_ref }}
+          path: source
+          sparse-checkout: |
+            scripts/oneui/sam_unpack.sh
+
+      - name: Install extraction tools
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            android-sdk-libsparse-utils erofs-utils e2fsprogs lz4 zstd brotli \
+            file unzip python3 aria2 p7zip-full
+          mkdir -p "$HOME/tools"
+          curl -fsSL -o "$HOME/tools/lpunpack.py" \
+            "https://raw.githubusercontent.com/unix3dgforce/lpunpack/$LPUNPACK_REF/lpunpack.py"
+          sha256sum "$HOME/tools/lpunpack.py"
+
+      - name: Download cached Samsung parts on the runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/sam"
+          gh release download "$SOURCE_TAG" \
+            --repo "$SOURCE_REPO" \
+            --pattern 'fw.zip.part*' \
+            --pattern 'md5.txt' \
+            --dir "$RUNNER_TEMP/sam" \
+            --clobber
+          mapfile -t parts < <(find "$RUNNER_TEMP/sam" -maxdepth 1 -type f -name 'fw.zip.part*' | sort -V)
+          test "${#parts[@]}" -gt 0
+          cat "${parts[@]}" > "$RUNNER_TEMP/sam/fw.zip"
+          expected=$(awk 'NF { print $1; exit }' "$RUNNER_TEMP/sam/md5.txt")
+          test "${#expected}" -eq 32
+          echo "$expected  $RUNNER_TEMP/sam/fw.zip" | md5sum -c -
+          ls -lh "$RUNNER_TEMP/sam/fw.zip"
+
+      - name: Unpack Samsung AP/CSC and retain vendor images
+        run: |
+          set -euxo pipefail
+          python3 - "$RUNNER_TEMP/sam_unpack_keep.sh" source/scripts/oneui/sam_unpack.sh <<'PY'
+          import pathlib
+          import sys
+
+          output, source = map(pathlib.Path, sys.argv[1:])
+          lines = source.read_text().splitlines(keepends=True)
+          forbidden = 'rm -f "$OUT"/img/{vendor,odm,vendor_dlkm,odm_dlkm,system_dlkm}*.img'
+          kept = [line for line in lines if line.strip() != forbidden]
+          if len(kept) == len(lines):
+              raise SystemExit('vendor-image deletion line was not found')
+          output.write_text(''.join(kept))
+          PY
+          chmod +x "$RUNNER_TEMP/sam_unpack_keep.sh"
+          TOOLS="$HOME/tools" "$RUNNER_TEMP/sam_unpack_keep.sh" \
+            "$RUNNER_TEMP/sam/fw.zip" "$RUNNER_TEMP/work/sam"
+          find "$RUNNER_TEMP/work/sam/img" -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
+
+      - name: Extract only Face/SAIV data
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/mnt"
+          shopt -s nullglob
+
+          cleanup_mount() {
+            if mountpoint -q "$RUNNER_TEMP/mnt"; then
+              sudo umount "$RUNNER_TEMP/mnt" || sudo umount -l "$RUNNER_TEMP/mnt"
+            fi
+          }
+          trap cleanup_mount EXIT
+
+          for image in "$RUNNER_TEMP/work/sam/img"/*.img; do
+            [ -f "$image" ] || continue
+            cleanup_mount
+            image_name=$(basename "$image" .img)
+            raw="$image"
+            kind=$(file -b "$raw" || true)
+            if echo "$kind" | grep -qi 'Android sparse'; then
+              raw="$RUNNER_TEMP/${image_name}.raw.img"
+              simg2img "$image" "$raw"
+              kind=$(file -b "$raw" || true)
+            fi
+
+            case "$kind" in
+              *ext4*)
+                sudo mount -o loop,ro,noload "$raw" "$RUNNER_TEMP/mnt" || continue
+                ;;
+              *EROFS*)
+                sudo mount -t erofs -o loop,ro "$raw" "$RUNNER_TEMP/mnt" || continue
+                ;;
+              *)
+                continue
+                ;;
+            esac
+
+            case "$image_name" in
+              vendor|vendor_*) root=vendor ;;
+              system|system_*) root=system ;;
+              system_ext|system_ext_*) root=system_ext ;;
+              product|product_*) root=product ;;
+              *) cleanup_mount; continue ;;
+            esac
+
+            while IFS= read -r -d '' source; do
+              rel=${source#"$RUNNER_TEMP/mnt/"}
+              destination="$RUNNER_TEMP/out/$root/$rel"
+              sudo mkdir -p "$(dirname "$destination")"
+              sudo cp -a "$source" "$destination"
+              sudo chown -R "$USER":"$USER" "$destination"
+            done < <(
+              find "$RUNNER_TEMP/mnt" -type f \( \
+                -path '*/etc/saiv/gae/*' -o \
+                -path '*/etc/saiv/fd/*' -o \
+                -path '*/etc/saiv/ld/*' -o \
+                -path '*/saiv/face/*' \
+              \) -print0
+            )
+            cleanup_mount
+          done
+
+          find "$RUNNER_TEMP/out" -type f -print | sort > "$RUNNER_TEMP/out/file-list.txt"
+          test -s "$RUNNER_TEMP/out/file-list.txt"
+          grep -E '/(gae|fd|ld|face)/' "$RUNNER_TEMP/out/file-list.txt"
+
+      - name: Package small model ZIP
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP/out"
+          sha256sum $(find . -type f ! -name sha256sums.txt ! -name file-list.txt | sort) > sha256sums.txt
+          cat > README.txt <<EOF
+          Extracted from Samsung SM-G990B ${{ inputs.source_tag }}.
+          This package contains only SAIV/face model data; it is not a ROM and does not flash anything.
+          Intended target paths are listed in file-list.txt. Verify compatibility before installing.
+          Do not overwrite camera or biometric libraries with this package.
+          EOF
+          zip -qr "$GITHUB_WORKSPACE/face-gae-models.zip" .
+          sha256sum "$GITHUB_WORKSPACE/face-gae-models.zip"
+          unzip -l "$GITHUB_WORKSPACE/face-gae-models.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: face-gae-models
+          path: face-gae-models.zip
+          if-no-files-found: error
+
+      - name: Publish small ZIP release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
+        run: |
+          set -euxo pipefail
+          tag="face-gae-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" face-gae-models.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --title "Face/SAIV models extracted from $SOURCE_TAG" \
+            --notes "Small extracted model package. Source firmware stays on the GitHub runner; no phone partition is changed."
