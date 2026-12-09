@@ -112,7 +112,7 @@ jobs:
             fi
 
             case "$kind" in
-              *ext4*)
+              *ext2*|*ext3*|*ext4*)
                 sudo mount -o loop,ro,noload "$raw" "$RUNNER_TEMP/mnt" || continue
                 ;;
               *EROFS*)
