@@ -1,0 +1,81 @@
+{
+  "scope": "static-feature-wrapper-output-and-workspace-observations",
+  "sourceRepository": "AndroidBlobs/vendor_samsung_r5q",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "manifest": "evidence/alternative-r5q-algorithm/feature-dimensions/feature-dimensions-fragments.json",
+  "disassembly": "evidence/alternative-r5q-algorithm/feature-dimensions/feature-dimensions-disassembly.txt",
+  "validation": "evidence/alternative-r5q-algorithm/feature-dimensions/feature-dimensions-validation.json",
+  "evidence": {
+    "additionalFunctions": 3,
+    "additionalTransferredBytes": 6648,
+    "reusedRangesHashVerified": 74,
+    "finalRangesHashVerified": 77,
+    "functionHashesVerified": 3,
+    "instructionWordsVerified": 1662,
+    "fullFileIndependentlyVerifiedLocally": false,
+    "sparseReferenceMustNeverRun": true,
+    "backgroundCompletionInspected": true
+  },
+  "mainWrapper": {
+    "function": "extractFeature",
+    "address": "0x2b9334",
+    "argumentsObserved": {
+      "x0": "preprocessed image passed to FeatureExtraction as x1",
+      "x1": "writable caller workspace saved as x19",
+      "w2": "controls one failure-return branch; sec_face_extractFeature passes zero",
+      "w3": "passed to FeatureExtraction as w2"
+    },
+    "callee": "FeatureExtraction",
+    "outputRegion": "workspace base",
+    "scratchRegion": "workspace+0xe00",
+    "scratchCapacityArgument": "0x45000 bytes",
+    "capacityImplication": "The call supplies scratch start+capacity ending at workspace+0x45e00. This is an observed call argument, not proof that every transitive access obeys that bound.",
+    "directPostprocessing": "Normalizes separate regions [0,0x200), [0x200,0x700), [0x700,0x900), [0x900,0xe00), then combines/scales their subranges into main feature-vector pointers. It uses scalar and vector loops with overlapping-range branches.",
+    "featureGetter": "Initialized getFeature copies 448 float-sized words (0x700 bytes) from the selected pointer in the descriptor's pointer array. The pointer-array selector is not a feature length or framework identity.",
+    "failureCaution": "After FeatureExtraction, only w2==1 with return zero takes the explicit -1 exit at 0x2b93ac. The inspected outer sec_face_extractFeature passes w2=0, so it does not get that short-circuit. Normalization uses reciprocal square root with no observed zero-norm or finite-value guard in the wrapper. Complete callee result/status behavior must be established; no wrapper return can replace matching/liveness checks."
+  },
+  "partialWrapper": {
+    "function": "extractFeature_Partialface",
+    "address": "0x2aec20",
+    "argumentsObserved": {
+      "x0": "first preprocessed image passed to PartialFeatureExtraction as x1",
+      "x1": "second preprocessed image passed to PartialFeatureExtraction as x2",
+      "x2": "writable caller workspace saved as x19"
+    },
+    "callee": "PartialFeatureExtraction",
+    "outputRegion": "workspace base",
+    "scratchRegion": "workspace+0x400",
+    "scratchCapacityArgument": "0x3d000 bytes",
+    "capacityImplication": "The supplied scratch interval ends at workspace+0x3d400; the callee's complete accesses are not proved.",
+    "initializedDescriptor": "init_PartialfaceFE writes length 128 into the descriptor at the retained workspace+0xc; ConstructPartialfaceNet only stores the width/height/channels header and returns that workspace.",
+    "directPostprocessing": "Reads and normalizes exactly 128 float-sized words over [workspace,workspace+0x200), then copies descriptor.length*4 bytes into the descriptor's feature area. On the inspected initialized descriptor this is 512 bytes.",
+    "featureGetter": "getPartialfaceFeature copies the same descriptor.length*4 bytes. No setter of this descriptor's length is visible in the retained wrapper, constructor or getter; a full callee audit is still needed before claiming the length is immutable.",
+    "failureCaution": "The wrapper does not branch on PartialFeatureExtraction's direct return before reading/normalizing workspace. Its eventual return loads the status at stack+4 supplied to the callee. Reciprocal square-root normalization has no observed zero-norm or finite-value guard in this wrapper. Complete status initialization on every callee failure path remains unverified."
+  },
+  "packetAndDatabase": {
+    "packetBytes": 12288,
+    "packetClear": "sec_face_extractFeature clears all 0x3000 bytes at stage zero",
+    "observedGetterWrites": [
+      {"offset": "0x0000", "bytesOnInitializedMainDescriptor": 1792},
+      {"offset": "0x0700", "bytesOnInitializedMainDescriptor": 1792},
+      {"offset": "0x0e00", "bytesOnInitializedMainDescriptor": 1792, "conditional": true},
+      {"offset": "0x1c00", "bytesOnInitializedPartialDescriptor": 512, "conditional": true}
+    ],
+    "databasePartialSize": 320,
+    "databasePartialPatchMultiplier": 4,
+    "updateRead": "On old count<=5, Update_Enroll copies m_nPartialFeatureSize*8 bytes from packet+0x1c00. With size 320 this is 0xa00 bytes, ending at packet+0x2600. It therefore consumes more than the observed 0x200-byte partial getter output but still lies inside the cleared 0x3000 packet on this path.",
+    "paddingObservation": "If the initialized descriptor remains length 128 and the same valid stage-zero packet is preserved, the retained outer writes leave [packet+0x1e00,packet+0x2600) zero. This is a conditional layout observation, not permission to pad/convert templates, change length 320, or assume equivalence to the initialized partial network feature.",
+    "fullCompatibilityVerified": false,
+    "dimensionsChanged": false
+  },
+  "remaining": [
+    "Inspect FeatureExtraction and PartialFeatureExtraction to establish status initialization and transitive output/scratch writes",
+    "Complete descriptor/global pointer lifetimes, finite outputs and main/partial matching format compatibility",
+    "Resolve legitimate enrollment stop and full database validity without modifying thresholds/counts"
+  ],
+  "nativeDonorExecuted": false,
+  "faceImagesOrTemplatesUsed": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}

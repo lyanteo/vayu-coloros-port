@@ -255,7 +255,7 @@ ranges were hash-verified, and 4,498 new instruction words matched the retained
 bytes. `SRR_checkClosedEye` ignores its incoming result-base argument `x5`.
 It separately forwards landmark bytes inside the result to `getEyeRegions` and
 a matrix helper; that path reads 32 landmark bytes without an observed write
-to them. Other result/alignment uses remain unresolved. The gradient helper
+to them. The result pointer review is completed in the follow-up below. The gradient helper
 reserves `0x2c250` bytes on the stack and is called for 64x64 planes. A future
 worker must account for that stack use. Alignment and resize helper chains
 still require complete bounds; no complete detector allocation contract is
@@ -269,6 +269,67 @@ the count beyond 12, and the outer registration function lacks a visible table
 bound. A legitimate caller stop rule must be established before enrollment;
 neither arbitrary clamping nor fabricated completion is implemented. No Actions
 workflow was dispatched for this work, and the failed initializer was not rerun.
+
+## Result pointers and separate template representations
+
+Static review now follows every result pointer alias observed in
+`sec_face_detect`, through normalization, both alignment wrappers, eye processing
+and the matrix constructor chain. Direct writes clear 96 bytes and fill the
+rectangle at `0x00`, 56 landmark bytes at `0x10`, 16 opaque quality/history bytes
+at `0x48`, and int32 values at `0x58`/`0x5c`. Normalization reads the landmark
+region through its final word; eye processing reads its first 32 bytes. Neither
+path visibly writes through or retains the landmark pointer. The earlier
+closed-eye `x5` question is closed through `create_with_ptr` and `finalizeHdr`:
+the result base is not consumed by that constructor chain. The `x21` register is
+reassigned to engine workspace at `0x29f22c`, so later uses do not extend the
+result allocation.
+
+This establishes the observed 96-byte result pointer extent for the immutable
+input under valid, disjoint caller buffers. It does not prove the safety of the
+whole detector, variable workspace, resizers or network, and does not supply a
+complete callable engine declaration. Twelve more helper bodies required just
+6,004 transferred bytes. All 74 retained ranges, the 12 new function hashes and
+1,501 new instruction words were checked; another 4,992 words in 20 reused
+functions were rechecked. No sparse reference was loaded or executed.
+
+`sec_face_getOutTemplate` copies `0x3000` bytes from the same global staging
+region written by feature extraction. It checks only the output pointer, with
+no enrollment, stage, active-user or liveness completion test. That extraction
+packet is distinct from the `0x5a900` enrollment database slot. `LoadEnrollDB`
+retains caller slot-region pointers and reconstructs counts by scanning until a
+zero feature vector; that scan is not identity or template validation.
+`CalMeanFeature` computes average scratch and stores a selected representative
+sample, rather than simply storing the averaged vector.
+
+The actual older r5q `FaceRecognizer::EnrollFrame` checks progress exactly
+against 100, requests a separate finalization from its QSEE engine, stores the
+supplied template and sends `remaining = 100 - progress`. Its progress convention
+is useful evidence, but its service/engine/model have no direct `sec_face_*`
+imports or `libsecFR` dependency. Therefore it does not resolve the standalone
+algorithm's capacity-30/progress-index-12 mismatch. Both the comparison and
+update helpers can alter counts, and the outer registration lookup still has
+no proved index bound. No completion count, threshold, match or HAT was invented.
+The caller review used already retained binaries, with zero additional download.
+Its finalization-error branch still reaches template storage, so the older flow
+must not be copied as a model for fail-closed persistence.
+
+The feature-wrapper follow-up retains another 6,648 bytes with 77 final ranges
+and 1,662 new instruction words verified. Main extraction supplies scratch at
+workspace+`0xe00` with capacity `0x45000`; partial extraction supplies scratch at
+workspace+`0x400` with capacity `0x3d000`. These are call arguments rather than a
+proof of transitive memory bounds. The initialized partial getter copies 128
+float-sized words (`0x200` bytes); enrollment can read `0xa00` bytes from that
+packet offset under its separate size-320 layout. The extra bytes lie inside the
+stage-zero-cleared packet, but format compatibility and complete descriptor
+lifetimes remain unproved. Neither dimension was changed. Both wrappers also
+need callee status/failure-path review before normalized vectors can be trusted.
+
+Exact addresses, evidence and limitations are recorded in
+[`face-secfr-result-template-contract.json`](face-secfr-result-template-contract.json).
+Feature-wrapper details are recorded in
+[`face-secfr-feature-dimensions.json`](face-secfr-feature-dimensions.json).
+These are static observations with installation/runtime readiness still false.
+No Actions workflow was dispatched for this review.
 
 ## Remaining repair work
 

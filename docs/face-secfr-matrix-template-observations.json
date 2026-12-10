@@ -1,0 +1,51 @@
+{
+  "scope": "static-landmark-matrix-and-template-mean-argument-observations",
+  "sourceRepository": "AndroidBlobs/vendor_samsung_r5q",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "evidence": {
+    "manifest": "evidence/alternative-r5q-algorithm/matrix-template/matrix-template-fragments.json",
+    "disassembly": "evidence/alternative-r5q-algorithm/matrix-template/matrix-template-disassembly.txt",
+    "newFunctions": 5,
+    "additionalTransferredBytes": 4360,
+    "reusedRangesVerified": 57,
+    "finalRanges": 62,
+    "instructionValidation": "62 range hashes, 5 function hashes and all 1090 new instruction words verified",
+    "instructionWordsVerified": 1090,
+    "fullFileIndependentlyVerifiedLocally": false,
+    "sparseReferenceMustNeverRun": true
+  },
+  "landmarks": {
+    "functions": ["CalculateMapMatrix", "CalculateMapMatrixfl"],
+    "sourceArgument": "incoming x0, saved to x22",
+    "sourceBytesRead": 56,
+    "interpretation": "The two wrappers read 14 int32 coordinates at offsets 0 through 0x34. The first two points come from centers of four-coordinate eye rectangles, followed by three coordinate pairs. These are arithmetic interpretations of accesses, not original public type declarations.",
+    "inputPointerUse": "No store through the retained source pointer is visible. Source values are transferred into separate matrices backed by incoming x3 scratch. The original landmark pointer is not forwarded to the matrix operation callees in the retained bodies.",
+    "addresses": ["0x296b84", "0x296bb0", "0x296bd0", "0x296bf8", "0x296c18", "0x296c90", "0x29721c", "0x297324"],
+     "detectorRelationship": "getNormalizedImagePadding receives detector result+0x10 as landmark input. The observed 56-byte read therefore ends at detector result offset 0x48, matching the retained landmark write extent. The outer detector also writes image-quality bytes at 0x48..0x57 and int32 fields at 0x58/0x5c. The result/landmark aliases have now been reviewed through the retained alignment, eye and constructor chains; observed accesses stay within 96 bytes. At 0x29f22c x21 is overwritten with unrelated engine scratch, so later x21 uses are not result-buffer accesses. See secfr-result-template-contract.json for the exact pointer-flow scope and limitations; this does not establish whole-engine workspace safety or a callable API."
+  },
+  "matrixAccessors": {
+    "facemSet": "Loads int32 columns at descriptor+4 and a float-storage pointer at descriptor+8, then writes one float at row*columns+column. No bounds check is present.",
+    "facemGet": "Uses the same descriptor/index arithmetic to read one float; no bounds check is present.",
+    "implication": "The retained constant row/column calls can be checked against descriptor construction. The accessors themselves do not enforce safe matrix dimensions or backing-storage capacity."
+  },
+  "templateMean": {
+    "function": "CalMeanFeature",
+    "address": "0x2a54b0",
+    "observedArguments": {
+      "x0": "destination representative vector",
+      "x1": "source sample vectors",
+      "w2": "sample count",
+      "w3": "vector element count",
+      "w4": "patch multiplier for source sample stride",
+      "x5": "writable mean scratch of at least elementCount*4 bytes on the positive-count path"
+    },
+    "behavior": "For positive count it clears scratch, accumulates the first elementCount floats from each sample with stride patchMultiplier*elementCount, scales scratch by 1/count, and compares sample similarity to scratch. The final destination copy selects a sample vector. It is not simply an output of the averaged vector.",
+    "zeroCount": "The count<1 path zeros destination for elementCount*4 bytes, so a zeroed destination is not evidence of a valid enrolled feature.",
+    "limitations": "Complete aliasing, finite-value and count/dimension guarantees depend on the caller. This helper establishes neither full template construction nor a registration stop condition; no native feature data was processed."
+  },
+  "readyToInstall": false,
+  "runtimeTested": false,
+  "nativeDonorExecuted": false,
+  "faceImagesOrTemplatesUsed": false,
+  "phoneMutated": false
+}

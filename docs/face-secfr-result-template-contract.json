@@ -1,0 +1,120 @@
+{
+  "scope": "static-result-pointer-extents-and-distinct-template-contracts",
+  "sourceRepository": "AndroidBlobs/vendor_samsung_r5q",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "sourceFullSha256FromRunnerAudit": "6a1a7ead4c38544ba7fd9c9043e6189f149fea472ee07a367e6405e297e5796c",
+  "evidence": {
+    "newManifests": [
+      "evidence/alternative-r5q-algorithm/final-contract/final-contract-fragments.json",
+      "evidence/alternative-r5q-algorithm/constructor-contract/constructor-fragments.json",
+      "evidence/alternative-r5q-algorithm/constructor-finalize/constructor-finalize-fragments.json"
+    ],
+    "newValidationReports": [
+      "evidence/alternative-r5q-algorithm/final-contract/final-contract-validation.json",
+      "evidence/alternative-r5q-algorithm/constructor-contract/constructor-validation.json",
+      "evidence/alternative-r5q-algorithm/constructor-finalize/constructor-finalize-validation.json"
+    ],
+    "additionalTransferredBytes": 6004,
+    "additionalFunctions": 12,
+    "previousRangesHashVerified": 62,
+    "finalRangesHashVerified": 74,
+    "newInstructionWordsVerified": 1501,
+    "reusedInstructionValidation": "evidence/alternative-r5q-algorithm/final-contract/result-template-reused-validation.json",
+    "reusedFunctionsRechecked": 20,
+    "reusedInstructionWordsRechecked": 4992,
+    "fullFileIndependentlyVerifiedLocally": false,
+    "sparseReferencesMustNeverRun": true
+  },
+  "detectionResult": {
+    "incomingArgument": "x5, saved as x21 at 0x29db10",
+    "reviewedPointerExtentBytes": 96,
+    "reviewedPointerExtentHex": "0x60",
+    "directAccesses": [
+      {"begin": "0x00", "endExclusive": "0x60", "operation": "clear", "addresses": ["0x29db84", "0x29db88", "0x29db8c"]},
+      {"begin": "0x00", "endExclusive": "0x10", "operation": "copy rectangle words from engine history", "addresses": ["0x29e320"]},
+      {"begin": "0x10", "endExclusive": "0x48", "operation": "copy 56 landmark bytes from engine history", "addresses": ["0x29e9b0", "0x29e9b4", "0x29e9b8"]},
+      {"begin": "0x48", "endExclusive": "0x58", "operation": "copy 16 opaque quality/history bytes", "addresses": ["0x29f118"]},
+      {"begin": "0x58", "endExclusive": "0x5c", "operation": "write int32 extraction selector", "addresses": ["0x29f164"]},
+      {"begin": "0x5c", "endExclusive": "0x60", "operation": "write int32 progress-like value and read it for a preprocessing branch", "addresses": ["0x29f030", "0x29f204"]}
+    ],
+    "normalizationAlias": {
+      "construction": "x24 = result + 0x10 at 0x29eb84",
+      "calls": ["0x29ed5c", "0x29ed8c"],
+      "path": ["getNormalizedImagePadding", "FivePointAlign / FivePointAlignPadding", "CalculateMapMatrix / CalculateMapMatrixfl"],
+      "sourceOffsetsRead": "14 int32 words at landmark offsets 0x00..0x34; last read ends at result+0x48",
+      "sourcePointerRetention": "The normalization wrapper saves the landmark pointer only on its stack, reloads it for the two alignment calls, and has no observed global store of this pointer. The alignment wrappers forward it only to the matrix constructors. Those constructors read through saved x22, write source values to separate workspace matrices, and neither store through nor forward the original source pointer.",
+      "sourceWritesObserved": false
+    },
+    "closedEyeAliases": {
+      "call": "0x29ebcc",
+      "incomingX4": "result+0x10; saved by SRR_checkClosedEye and forwarded to getEyeRegions/CalcRotationMatrix, which read 32 landmark bytes without retaining the source pointer in downstream matrix/image objects",
+      "incomingX5": "result base; no direct read or save in SRR_checkClosedEye before x5 is replaced at 0x2c6d64",
+      "constructorClosure": "The preceding MatCreate_WithDataRCT calls do not consume incoming x5. Their transitive SRIB_MAT_create_r_c_ptr -> create_with_ptr -> finalizeHdr path also does not consume x5. create_with_ptr retains only x0..x4; finalizeHdr reads/writes the matrix descriptor through x0, calls no function and has no x5 access. libc allocation/copy calls have their ordinary inspected arguments. This closes the previously pending constructor argument question.",
+      "sourceWritesObserved": false,
+      "resultBaseConsumedByRetainedConstructorChain": false
+    },
+    "registerLifetime": "x21 stops naming the result on the branch that loads engine scratch at 0x29f22c. Later uses name scratch or the alternate crop ring (reassigned at 0x29f264); they are not additional result accesses. x24 stops naming landmarks at 0x29ee20, when its low word receives a luminance summary.",
+    "limits": "This is a static pointer-flow extent for this immutable function and retained aliases under valid, disjoint caller buffers. It does not establish whole-engine memory safety, all workspace sizes, data validity, allocation alignment, a supported public C declaration, or safe execution on arbitrary input. No detector was called. Frame/diagnostic/database arguments must not alias this result storage."
+  },
+  "templateDistinction": {
+    "getOutTemplate": {
+      "address": "0x2a19e4",
+      "sourceAddress": "0x8e0834",
+      "copyBytes": 12288,
+      "copyBytesHex": "0x3000",
+      "producer": "sec_face_extractFeature copies its feature packet into the same 0x8e0834 staging region at 0x2a0404",
+      "checks": "Only destination-null is checked; a non-null destination receives a copy and return 0, without checking extraction stage, active user, enrollment count, liveness block or registration completion",
+      "meaning": "Latest global extraction staging packet. It is not a serialized 0x5a900 enrollment slot or an enrollment-complete signal. Its full validity/lifetime must be established separately."
+    },
+    "enrollmentSlot": {
+      "slotStrideBytes": 370944,
+      "slotStrideHex": "0x5a900",
+      "outerRegisterSelection": "sec_face_register selects slot (shared positive candidate count - 1), copies 0x500 partial bytes into temporary stack storage, and passes several slot regions to LoadEnrollDB",
+      "LoadEnrollDB": "Stores the supplied slot-region pointers in named process-global pointers, scans for the first all-zero feature vector to reconstruct counts, and returns m_nEnrollImage. The zero-vector scan is a representation convention, not cryptographic validation, identity ownership or completion.",
+      "reconstructedCounts": ["m_nEnrollImage", "m_nPartialEnrollImage", "m_nEnrollImage_sub", "m_nPartialEnrollImage_sub"],
+      "representativeFeature": "CalMeanFeature computes average scratch and then stores a selected representative sample. Do not serialize its destination as if it were simply the averaged vector.",
+      "notConstructedOrReadFromUser": true
+    }
+  },
+  "enrollmentStop": {
+    "initializedDatabaseCapacity": 30,
+    "ordinaryProgressPrefix": [0, 15, 30, 50, 60, 65, 70, 80, 85, 90, 95, 97, 100],
+    "prefixEndIndex": 12,
+    "followingInt32Values": [100664844, 196636],
+    "outerRegister": "Loads progress both before stage checking and from the comparison output before calling Update_Enroll. The latter may write a predicted next count while the database is still at the preceding count; return 0 alone does not establish either completion or template validity.",
+    "compareAndUpdate": "CompareEnrollDB_Enroll compares each accepted sample and a representative vector using existing thresholds; it may request an update, reset count 1 to 0, or reduce count 7 to 6. Update_Enroll handles special old counts 5 and 11, then increments or sets count 6. Neither inspected body enforces a maximum progress-table index of 12; their capacity bound remains 30.",
+    "actualDirectLibsecFrCallerEstablished": false,
+    "completeStopRuleVerified": false,
+    "countsClamped": false,
+    "thresholdsChanged": false,
+    "completionFabricated": false
+  },
+  "olderServiceCaller": {
+    "scope": "Same public r5q donor, different QSEE engine; not a direct caller of this standalone libsecFR",
+    "engineValidation": "evidence/alternative-r5q/enrollment-protocol-validation.json",
+    "serviceValidation": "evidence/alternative-r5q/enrollment-service/enrollment-service-validation.json",
+    "serviceDisassembly": "evidence/alternative-r5q/enrollment-service/enrollment-service-disassembly.txt",
+    "newTransferredBytes": 0,
+    "engineInstructionWordsVerified": 1278,
+    "serviceInstructionWordsVerified": 441,
+    "observation": "FaceRecognizer::EnrollFrame checks engine frame status, pauses at progress 70 when configured, and compares progress exactly with 100 at 0x372f8. It then calls sec_fr_engine_enrolled at 0x3731c, stores the supplied template on the later path, and sends remaining = 100 - progress through sendOnEnrollResult. This establishes a real older service's progress convention, not a proof that standalone sec_face_register has the same valid stop contract.",
+    "caution": "The older engine obtains enrollment frame output and finalization through QSEE commands. No sec_face_* import or libsecFR dependency exists in the retained service/engine/model stack. On finalization failure the old service logs at 0x37328..0x3733c then branches to 0x374d8; it still reaches storeTemplate at 0x374f4. Therefore this older flow must not be treated as a correct fail-closed persistence implementation. Do not transplant its finalization, storage behavior or status handling into the CPU bridge or claim it resolves the standalone count mismatch."
+  },
+  "parameterHelpers": {
+    "setParamSecureLevel": "Writes the same global as sec_face_setParam selector 1 and selects liveness/history window 3 for zero or 5 otherwise; this is not proof of an Android face security classification",
+    "setParamClosedEye": "Writes global 0x8e3888",
+    "setParamBlinkEye": "Writes 0x8e388c and, for a positive value, forces 0x8e3888 to one",
+    "policy": "Retain initialized policy and thresholds. No guessed parameter is exposed or changed."
+  },
+  "remaining": [
+    "Complete crop, resizer, gradient and network workspace bounds, including the transitive resize wrappers",
+    "Establish legitimate standalone enrollment completion and full slot validity using an actual direct caller or supported contract",
+    "Prove real matching/liveness, identity binding, credential verification and service/camera integration"
+  ],
+  "nativeDonorExecuted": false,
+  "faceImagesOrTemplatesUsed": false,
+  "cameraOrPhoneServiceOpened": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}

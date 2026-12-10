@@ -27,7 +27,7 @@
       "limitation": "Negative angles and complete orientation behavior remain unsuitable for an unvalidated adapter."
     },
     "outputBytesCleared": 96,
-    "outputCapacityLimitation": "The outer body clears 96 bytes. Further inspection shows SRR_checkClosedEye does not read incoming x5, which holds the result base. The separate getEyeRegions/CalcRotationMatrix path reads 32 landmark bytes through incoming x4 without an observed write to them. Other alignment/result paths remain unresolved; full result bounds are unproved. See secfr-buffer-bounds.json.",
+     "outputCapacityLimitation": "The outer body clears 96 bytes. Result aliases have now been reviewed through normalization/alignment and eye/constructor paths; observed result accesses remain within these 96 bytes under valid disjoint caller buffers. Source landmark pointers are read without an observed write or downstream retention. Full workspace, input validity, declared types and runtime safety remain unproved. See secfr-result-template-contract.json.",
     "scratchBytesCleared": 98304,
     "scratchBytesClearedHex": "0x18000",
     "operationMode": "Incoming w2 is saved and stored to global 0x8e3890. Mode 1 has enrollment-like database handling. Other possible mode values have no verified enum contract.",
@@ -78,7 +78,8 @@
     "lookupLimitation": "Existing verified rodata contains a progress-like prefix only through index 12; subsequent words are not ordinary 0..100 progress values. Object/table bounds and a legitimate stop condition still need proof. Do not infer that SetEnrollDB(30,...) permits indexing this lookup through 30, or invent a completion threshold."
   },
   "initializerCaveat": "New helper bodies show local allocation/network construction and mixed success conventions. initCNNDetNet returns 1 after ConstructCNNDet without inspecting that call's return. Even an eventual outer create return 0 would not prove valid detection or recognition.",
-  "transitiveBufferReport": "secfr-buffer-bounds.json",
+   "transitiveBufferReport": "secfr-buffer-bounds.json",
+   "resultTemplateFollowup": "secfr-result-template-contract.json",
   "imageInputImplementation": "native/face-cpu-frame/secfr_image_input.h connects the tested normalizer to owned NV21 and only the observed image descriptor; it calls no native detector or matching API",
   "nextUsefulWork": [
     "Review transitive crop/alignment/gradient and extraction bounds before defining a callable engine wrapper",

@@ -1,0 +1,32 @@
+{
+  "scope": "static-result-template-and-feature-contract-review-no-runtime-proof",
+  "passed": true,
+  "repository": "lyanteo/vayu-coloros-port",
+  "baseCommit": "1041d9d58b2a4436d82c438a8b8f49bbaef4013b",
+  "finalRangesHashVerified": 77,
+  "matrixAndNewFunctionHashesVerified": 20,
+  "newFunctionsThisContinuation": 15,
+  "additionalTransferredBytesThisContinuation": 12652,
+  "newInstructionWordsVerified": 3163,
+  "reusedInstructionWordsRechecked": 4992,
+  "initializedDescriptorAndGetterInstructionsRechecked": 143,
+  "allFourBackgroundCompletionsInspected": true,
+  "workflowFilesChanged": 0,
+  "embeddedPythonChanged": 0,
+  "workflowDispatches": 0,
+  "publisherPythonSyntaxPassed": true,
+  "boundedFragmentReaderTestsPassed": 7,
+  "publicationSourceSha256": {
+    "software-repair-research.md": "a0c33255788bb94282d8eeca5cf4f57adc04bc08ed706c031da22dc37e0c543c",
+    "secfr-session-contract.json": "6c84a1bcb9047e6321cebe91369a00ea075a6f79ac2e8fb0d3287bf534f3bba2",
+    "secfr-buffer-bounds.json": "87c696c1bbfb89b979f45ac5797400edd7ead28d188413925033567a3dc45fdf",
+    "secfr-matrix-template-observations.json": "54d3f2cc6df30ab0707cb95317309d299a52dbe6636d187ccd0a3c8e4e384e7b",
+    "secfr-result-template-contract.json": "54f5c4e26395295805f3f571c4eb25fc49c655d9fe7268382fe423f1bb00fcc2",
+    "secfr-feature-dimensions.json": "56f31c57d2ee834f1a3cbeb805f67c26a8af4e140399501eb6cd2fd114fb7e38"
+  },
+  "nativeDonorExecuted": false,
+  "faceImagesOrTemplatesUsed": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}

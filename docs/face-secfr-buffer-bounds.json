@@ -20,7 +20,7 @@
   },
   "closedEyeResultArgument": {
     "observation": "sec_face_detect passes its result base as incoming x5 to SRR_checkClosedEye. That wrapper never explicitly reads or saves incoming x5 before overwriting it at 0x2c6d64. Its two earlier MatCreate_WithDataRCT calls consume only the retained x0..x3 inputs; the inspected matrix constructor does not retain incoming x5 either.",
-    "separateLandmarkInput": "The wrapper retains incoming x4 (result+0x10) and forwards it as the landmark input to getEyeRegions. getEyeRegions reads offsets 0..0x1c and passes them to CalcRotationMatrix. That matrix helper reads the same 32-byte input before calls, without retaining/passing the landmark pointer or writing to it. No result-base write is observed in this eye path. Other detector/alignment result uses remain unresolved; 96 bytes is still an observed outer clear size, not a fully proved detector output allocation contract.",
+     "separateLandmarkInput": "The wrapper retains incoming x4 (result+0x10) and forwards it as the landmark input to getEyeRegions. getEyeRegions reads offsets 0..0x1c and passes them to CalcRotationMatrix. That matrix helper reads the same 32-byte input before calls, without retaining/passing the landmark pointer or writing to it. The constructor chain has now been checked through create_with_ptr/finalizeHdr and does not consume the result-base x5. Along with normalization alias review, observed result-pointer accesses remain within 96 bytes. This establishes a static pointer extent under valid disjoint buffers, not all detector/workspace safety. See secfr-result-template-contract.json.",
     "workspaces": "SRR_checkClosedEye creates two 51x51x3 eye buffers in its internal caller workspace and writes scores through incoming x6/x7. Its processing allocates and uses further workspace based on landmark-derived crop sizes. These are not writes through the unused incoming x5.",
     "builtinScoreThreshold": {"address": "0x1a988", "float32": 0.8999999761581421, "changed": false},
     "limitation": "This threshold concerns the inspected closed-eye score checks, not a verified face identity or liveness acceptance threshold. No eyes, faces or templates were processed."
@@ -39,7 +39,7 @@
     "FivePointAlign": "Forwards the source image, target geometry and a generated mapping matrix to affineMat. The retained affineMat body includes coordinate checks and target-dependent writes for one or three channels.",
     "FivePointAlignPadding": "Incoming x0 is unused in this wrapper; its input/output workspace and crop dimensions come from later arguments. The source-image pointer must not be guessed from its first argument alone.",
     "SAITcvResize": "The observed 128-to-64 resize chooses a 2x area path when ratio tests pass. It tail-calls SAITcvresizeAreaFast_Invoker; other ratios use cvResizeLinear. Their complete transitive bounds are not established here.",
-    "remainingHelpers": ["CalculateMapMatrix", "CalculateMapMatrixfl", "SAITcvresizeAreaFast_Invoker", "cvResizeLinear", "resize_BGR_planar"],
+     "remainingHelpers": ["cvInterLinearResizeSRR", "resize_wrapper and its transitive implementations"],
     "completeBoundsVerified": false
   },
   "enrollmentCount": {
@@ -59,7 +59,8 @@
     "validationReport": "secfr-image-input-validation.json",
     "limitations": "Image-argument preparation only. No detector signature, native library call, camera, complete result/template contract or authentication decision is implemented. Pointer lifetime and serial worker use are explicit API requirements."
   },
-  "nativeDonorExecuted": false,
+   "resultPointerFollowup": "secfr-result-template-contract.json",
+   "nativeDonorExecuted": false,
   "cameraOrPhoneServiceOpened": false,
   "faceImagesOrTemplatesUsed": false,
   "phoneMutated": false,
