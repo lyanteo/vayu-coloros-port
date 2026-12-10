@@ -1,0 +1,8 @@
+LIBC {
+    global:
+        malloc; free; memcpy; memset; memcmp; vsnprintf; qsort;
+        __cxa_atexit; __cxa_finalize; __stack_chk_fail;
+        pow; ldexp; exp; log; modf; sin; cos; sincos; sincosf;
+        __android_log_print;
+    local: *;
+};

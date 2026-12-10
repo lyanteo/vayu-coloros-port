@@ -1,0 +1,39 @@
+name: Probe isolated CPU Face initialization
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: samsung-face-cpu-init-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: native/face-cpu-probe
+      - name: Test complete source input checks
+        run: python3 -m unittest discover -v -s native/face-cpu-probe -p 'test_run_probe.py'
+      - name: Install isolated ARM64 toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+      - name: Probe complete algorithm initializer on runner
+        run: |
+          set -euo pipefail
+          python3 native/face-cpu-probe/run_probe.py --workspace "$RUNNER_TEMP/face-cpu-init-probe"
+      - name: Retain small initialization evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: face-cpu-init-probe-reports
+          path: ${{ runner.temp }}/face-cpu-init-probe/face-cpu-init-probe.json
+          if-no-files-found: warn
