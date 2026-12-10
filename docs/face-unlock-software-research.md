@@ -315,9 +315,14 @@ must not be copied as a model for fail-closed persistence.
 
 The feature-wrapper follow-up retains another 6,648 bytes with 77 final ranges
 and 1,662 new instruction words verified. Main extraction supplies scratch at
-workspace+`0xe00` with capacity `0x45000`; partial extraction supplies scratch at
-workspace+`0x400` with capacity `0x3d000`. These are call arguments rather than a
-proof of transitive memory bounds. The initialized partial getter copies 128
+workspace+`0xe00` and raw `w6=0x45000`; partial extraction supplies scratch at
+workspace+`0x400` and raw `w6=0x3d000`. Newly retained core bodies correct the
+earlier byte-capacity interpretation: main overwrites incoming `w6` unused,
+while partial multiplies its saved value by two and places later buffers backward
+from scratch+`0x7a000`, an end reference in 16-bit-element units. Therefore
+workspace+`0x45e00`/`0x3d400` are not established memory bounds. The core review
+used 20,916 additional bytes; all 79 final ranges and 5,229 new instruction words
+were verified. Complete transitive bounds remain under review. The initialized partial getter copies 128
 float-sized words (`0x200` bytes); enrollment can read `0xa00` bytes from that
 packet offset under its separate size-320 layout. The extra bytes lie inside the
 stage-zero-cleared packet, but format compatibility and complete descriptor

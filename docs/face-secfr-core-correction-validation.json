@@ -1,0 +1,25 @@
+{
+  "scope": "static-correction-to-scratch-argument-units",
+  "passed": true,
+  "repository": "lyanteo/vayu-coloros-port",
+  "baseCommit": "dfa113bf55c23f262c0db2648b306670985819af",
+  "finalRangesHashVerified": 79,
+  "functionHashesVerified": 2,
+  "instructionWordsVerified": 5229,
+  "criticalCorrectionInstructionWordsRechecked": 5,
+  "partialReferenceEndOffset": "0x7a400",
+  "backgroundCompletionInspected": true,
+  "publisherPythonSyntaxPassed": true,
+  "workflowFilesChanged": 0,
+  "embeddedPythonChanged": 0,
+  "dispatches": 0,
+  "publicationSourceSha256": {
+    "software-repair-research.md": "8e95bc5f13d10e240de3496fa03b3ccc6586b141ec5c609772fc7e8712f25fe0",
+    "secfr-feature-dimensions.json": "c5b77b0ee59de1692c7caddee11d20bd3a27176804c6093bed98882b18694465",
+    "secfr-feature-core-observations.json": "ba173317ac44575fc7543b743db7cfe87f14ae6e54de72c4faef855b5005e19f"
+  },
+  "nativeDonorExecuted": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}

@@ -1,0 +1,49 @@
+{
+  "scope": "partial-static-feature-core-review-no-native-execution",
+  "sourceRepository": "AndroidBlobs/vendor_samsung_r5q",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "manifest": "evidence/alternative-r5q-algorithm/feature-core/feature-core-fragments.json",
+  "disassembly": "evidence/alternative-r5q-algorithm/feature-core/feature-core-disassembly.txt",
+  "validation": "evidence/alternative-r5q-algorithm/feature-core/feature-core-validation.json",
+  "evidence": {
+    "additionalFunctions": 2,
+    "additionalTransferredBytes": 20916,
+    "reusedRangesHashVerified": 77,
+    "finalRangesHashVerified": 79,
+    "functionHashesVerified": 2,
+    "instructionWordsVerified": 5229,
+    "backgroundShellID": "sh_25f577ff80016dNCQY5V0attxI",
+    "backgroundCompletionInspected": true,
+    "fullFileIndependentlyVerifiedLocally": false,
+    "sparseReferenceMustNeverRun": true
+  },
+  "mainCore": {
+    "function": "FeatureExtraction",
+    "address": "0x2b476c",
+    "incomingX6": "Incoming w6/x6 is not read or saved before w6 is overwritten at 0x2b47e4. The wrapper's 0x45000 is not an enforced capacity in this function.",
+    "statusPointer": "Incoming x3 is saved at sp+0x70 by 0x2b479c. At 0x2b79e4..0x2b79ec the normal path writes 320 through that pointer; w0 is then explicitly set to 1 at 0x2b7a04. Only one ret instruction was observed in this body.",
+    "output": "The final conversion loops write two 320-float regions at output+0x200 and output+0x900, consistent with the wrapper's two 0x700-byte vectors containing earlier 128-float subregions. Complete output/scratch alias and transitive bounds remain under review.",
+    "statusLimitation": "The normal tail assignment is not failure propagation proof. Layer helper results and every path still require review; no native execution occurred."
+  },
+  "partialCore": {
+    "function": "PartialFeatureExtraction",
+    "address": "0x2a304c",
+    "incomingX6": "Saved as w6 at sp+0xa8 by 0x2a306c; later sign-extended and multiplied by two at 0x2a34c4. It supplies an end reference in 16-bit-element units, not a byte count.",
+    "scratchEndReference": "With scratch=workspace+0x400 and w6=0x3d000, the reference is workspace+0x7a400. At 0x2a3efc and 0x2a43d0, temporary buffers are placed backward from this address. No complete overlap/lower-bound proof is claimed.",
+    "statusPointer": "Incoming x3 is saved with output x4 at sp+0x78/0x80. Both final interleaving paths reload output/status as x22/x21 at 0x2a4bf8 or 0x2a4c14. The normal path writes 128 through x21 at 0x2a4f04 after converting 128 int16 values to float-sized output.",
+    "returnLimitation": "This body has one ret, with no explicit w0 success assignment after the final Partialface_FullConnect_Fx16b call at 0x2a4cf8. Inspect that helper before claiming a defined outer return convention. Do not equate the final status length 128 with successful liveness or a valid complete template."
+  },
+  "correction": "Earlier published dfa113bf documentation described raw w6 constants as byte capacities. Newly retained core code disproves that interpretation: main ignores its incoming value and partial uses two-byte units. Local secfr-feature-dimensions.json and the research document are corrected; correction publication is still pending. Earlier publication and its validation hashes must be preserved as history, not rerun.",
+  "remaining": [
+    "Inspect Partialface_FullConnect_Fx16b return convention and complete path-wise status behavior",
+    "Review layer shapes, scratch overlap and every transitive buffer bound for fixed initialized 64x64x3 inputs",
+    "Publish the capacity-unit correction in a new checked commit without workflow dispatch",
+    "Continue legitimate standalone enrollment completion and real matching/service work"
+  ],
+  "publication": false,
+  "nativeDonorExecuted": false,
+  "faceImagesOrTemplatesUsed": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}
