@@ -1,6 +1,7 @@
 import io
 import hashlib
 import ssl
+import struct
 import tarfile
 import tempfile
 import unittest
@@ -8,10 +9,51 @@ import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from inspect_auth_firmware import SplitRanges, certificate_metadata, http_range, image_inventory, inspect
+from inspect_auth_firmware import SplitRanges, certificate_metadata, complete_free_fat_tail, http_range, image_inventory, inspect
 
 
 class FirmwareTests(unittest.TestCase):
+    @staticmethod
+    def fat16_fixture(allocated=2):
+        # Independent BPB fields for 8192 sectors, two 32-sector FATs and one
+        # root-directory sector. Only cluster 2's data is retained initially.
+        header = bytearray(512)
+        header[54:62] = b"FAT16   "
+        struct.pack_into("<H", header, 11, 512)
+        header[13] = 1
+        struct.pack_into("<H", header, 14, 1)
+        header[16] = 2
+        struct.pack_into("<H", header, 17, 16)
+        struct.pack_into("<H", header, 19, 8192)
+        struct.pack_into("<H", header, 22, 32)
+        fat = bytearray(32 * 512)
+        struct.pack_into("<HH", fat, 0, 0xfff8, 0xffff)
+        struct.pack_into("<H", fat, allocated * 2, 0xffff)
+        return bytes(header) + bytes(fat) * 2 + b"\0" * 512 + b"D" * 512
+
+    def test_restores_only_free_fat_tail_after_matching_both_allocation_tables(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            image = Path(temporary) / "NON-HLOS.bin"
+            original = self.fat16_fixture()
+            image.write_bytes(original)
+            normalized, evidence = complete_free_fat_tail(image)
+            self.assertEqual(normalized.stat().st_size, 8192 * 512)
+            self.assertEqual(normalized.read_bytes()[:len(original)], original)
+            self.assertEqual(image.read_bytes(), original)
+            self.assertTrue(evidence["missingTailContainsOnlyFreeClusters"])
+            self.assertEqual(evidence["allocationTableCopiesChecked"], 2)
+
+    def test_never_pads_missing_allocated_data_or_disagreeing_fat_copies(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            image = Path(temporary) / "NON-HLOS.bin"
+            image.write_bytes(self.fat16_fixture(allocated=3))
+            with self.assertRaisesRegex(ValueError, "allocated cluster data"):
+                complete_free_fat_tail(image)
+            inconsistent = bytearray(self.fat16_fixture())
+            inconsistent[512 + 32 * 512 + 4] ^= 1
+            image.write_bytes(inconsistent)
+            with self.assertRaisesRegex(ValueError, "copies disagree"):
+                complete_free_fat_tail(image)
     def test_extracts_embedded_public_ca_certificate_and_rejects_invalid_der(self):
         bundle = ssl.get_default_verify_paths().cafile
         if not bundle:

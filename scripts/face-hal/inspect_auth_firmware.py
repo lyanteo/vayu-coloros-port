@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import ssl
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -120,6 +121,61 @@ class SplitRanges(io.RawIOBase):
         return b"".join(chunks)
 
 
+def complete_free_fat_tail(image):
+    """Restore omitted free FAT16 clusters only after checking all FAT copies."""
+    size = image.stat().st_size
+    with image.open("rb") as source:
+        header = source.read(512)
+        if len(header) < 64 or header[54:62] != b"FAT16   ":
+            return image, None
+        sector = struct.unpack_from("<H", header, 11)[0]
+        cluster_sectors = header[13]
+        reserved = struct.unpack_from("<H", header, 14)[0]
+        copies = header[16]
+        root_entries = struct.unpack_from("<H", header, 17)[0]
+        total = struct.unpack_from("<H", header, 19)[0] or struct.unpack_from("<I", header, 32)[0]
+        fat_sectors = struct.unpack_from("<H", header, 22)[0]
+        if sector not in (512, 1024, 2048, 4096) or not cluster_sectors or cluster_sectors & (cluster_sectors - 1):
+            raise ValueError("Invalid FAT16 geometry")
+        logical = sector * total
+        if size >= logical:
+            return image, None
+        if logical > 512 * 1024 * 1024 or not reserved or copies not in (1, 2) or not fat_sectors or not root_entries:
+            raise ValueError("Truncated FAT16 image exceeds reconstruction scope")
+        root_sectors = (root_entries * 32 + sector - 1) // sector
+        data_start = (reserved + copies * fat_sectors + root_sectors) * sector
+        cluster_bytes = cluster_sectors * sector
+        clusters = (logical - data_start) // cluster_bytes
+        if not 4085 <= clusters < 65525 or data_start > size:
+            raise ValueError("Unsupported or truncated FAT16 directory region")
+        fats = []
+        for index in range(copies):
+            source.seek((reserved + index * fat_sectors) * sector)
+            table = source.read(fat_sectors * sector)
+            if len(table) != fat_sectors * sector or len(table) < (clusters + 2) * 2:
+                raise ValueError("Truncated FAT16 allocation table")
+            fats.append(table)
+        if any(table != fats[0] for table in fats[1:]):
+            raise ValueError("FAT16 allocation table copies disagree")
+        entries = struct.unpack_from(f"<{clusters + 2}H", fats[0])
+        allocated = [index for index in range(2, clusters + 2) if entries[index] != 0]
+        highest = max(allocated, default=1)
+        allocated_end = data_start + max(0, highest - 1) * cluster_bytes
+        if allocated_end > size:
+            raise ValueError("Truncated FAT16 image omits allocated cluster data")
+        for index in allocated:
+            target = entries[index]
+            if 2 <= target < 0xfff0 and (target >= len(entries) or entries[target] == 0):
+                raise ValueError("FAT16 chain references an invalid or free cluster")
+    normalized = image.with_name(image.name + ".complete-fat")
+    shutil.copyfile(image, normalized)
+    with normalized.open("r+b") as destination:
+        destination.truncate(logical)
+    return normalized, {"originalBytes": size, "logicalBytes": logical, "paddedBytes": logical - size,
+                        "highestAllocatedCluster": highest, "allocatedDataEnd": allocated_end,
+                        "allocationTableCopiesChecked": copies, "missingTailContainsOnlyFreeClusters": True}
+
+
 def image_inventory(image):
     original = image
     with image.open("rb") as source:
@@ -128,6 +184,7 @@ def image_inventory(image):
         decoded = image.with_name(image.name + ".raw")
         subprocess.run(["simg2img", str(image), str(decoded)], capture_output=True, check=True)
         image = decoded
+    image, fat_tail = complete_free_fat_tail(image)
     result = subprocess.run(["7z", "l", "-slt", str(image)], capture_output=True, text=True, check=True)
     if "----------\n" not in result.stdout:
         raise ValueError("Firmware filesystem listing is incomplete")
@@ -152,7 +209,7 @@ def image_inventory(image):
             raise ValueError("Selected firmware file size mismatch")
         matches.append({"path": name, "bytes": size, "sha256": hashlib.sha256(payload).hexdigest(),
                         "publicCertificates": certificate_metadata(payload)})
-    return {"image": original.name, "androidSparseConverted": sparse,
+    return {"image": original.name, "androidSparseConverted": sparse, "fatFreeTailReconstruction": fat_tail,
             "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
             "complete": True, "scannedEntries": len(entries),
             "paths": [entry["Path"] for entry in entries], "matches": matches}
