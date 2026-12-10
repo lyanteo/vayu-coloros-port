@@ -160,6 +160,45 @@ jobs:
             cleanup_mount
           done
 
+          {
+            echo "Samsung Face HAL path audit"
+            echo "source=${{ inputs.source_tag }}"
+            for image in "$RUNNER_TEMP/work/sam/img"/*.img; do
+              [ -f "$image" ] || continue
+              image_name=$(basename "$image" .img)
+              case "$image_name" in
+                vendor*|system*|system_ext*|product*|odm*) ;;
+                *) continue ;;
+              esac
+              raw="$image"
+              kind=$(file -b "$raw" || true)
+              if echo "$kind" | grep -qi 'Android sparse'; then
+                raw="$RUNNER_TEMP/${image_name}.audit.raw.img"
+                simg2img "$image" "$raw"
+                kind=$(file -b "$raw" || true)
+              fi
+              cleanup_mount
+              case "$kind" in
+                *ext2*|*ext3*|*ext4*) sudo mount -o loop,ro,noload "$raw" "$RUNNER_TEMP/mnt" || continue ;;
+                *EROFS*) sudo mount -t erofs -o loop,ro "$raw" "$RUNNER_TEMP/mnt" || continue ;;
+                *) continue ;;
+              esac
+              echo "[$image_name] $kind"
+              for expected in \
+                vendor/bin/hw/vendor.samsung.hardware.biometrics.face@3.0-service \
+                vendor/bin/hw/vendor.samsung.hardware.biometrics.face@2.0-service \
+                odm/bin/hw/vendor.samsung.hardware.biometrics.face@3.0-service \
+                system/bin/hw/vendor.samsung.hardware.biometrics.face@3.0-service; do
+                if [ -f "$RUNNER_TEMP/mnt/$expected" ]; then echo "EXACT $expected"; fi
+              done
+              find -L "$RUNNER_TEMP/mnt" -type f \
+                \( -iname '*face*' -o -iname '*biometric*' -o -iname '*seh*' -o -iname '*secfr*' \\) \
+                -printf '%p %s bytes\n' | sed "s#^$RUNNER_TEMP/mnt/##" | sort
+              cleanup_mount
+            done
+          } > "$RUNNER_TEMP/out/service-audit.txt"
+          cat "$RUNNER_TEMP/out/service-audit.txt"
+
           find "$RUNNER_TEMP/out" -type f -print | sort > "$RUNNER_TEMP/out/file-list.txt"
           test -s "$RUNNER_TEMP/out/file-list.txt"
           sha256sum $(find "$RUNNER_TEMP/out" -type f ! -name file-list.txt ! -name sha256sums.txt | sort) > "$RUNNER_TEMP/out/sha256sums.txt"
