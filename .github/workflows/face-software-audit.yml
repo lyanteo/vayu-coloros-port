@@ -1,0 +1,38 @@
+name: Inspect alternate Samsung Face software libraries
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: samsung-face-software-audit
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/face-hal
+      - name: Test immutable offline input reader
+        run: python3 -m unittest discover -v -s scripts/face-hal -p 'test_inspect_software_donors.py'
+      - name: Install offline ELF disassembler
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq llvm
+      - name: Inspect public algorithm libraries on runner
+        run: |
+          set -euo pipefail
+          python3 scripts/face-hal/inspect_software_donors.py --inputs scripts/face-hal/software-donor-inputs.json --workspace "$RUNNER_TEMP/face-software"
+      - name: Retain small static evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: face-software-audit-reports
+          path: ${{ runner.temp }}/face-software/face-software-donors.json
+          if-no-files-found: warn
