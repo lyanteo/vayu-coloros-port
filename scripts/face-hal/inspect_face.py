@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import lzma
+import os
 import re
 import stat
 import struct
@@ -221,8 +222,17 @@ def extract_apex_zip(apex, destination):
     return manifest
 
 
+def filesystem_entries(root):
+    def walk_error(error):
+        raise AuditError(f"Incomplete filesystem traversal: {error}") from error
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=walk_error):
+        for name in sorted([*dirs, *files]):
+            yield Path(directory) / name
+
+
 def inspect_apex(apex, output):
     report = {"input": apex.name, "sha256": sha(apex.read_bytes()), "files": [], "errors": [],
+              "inspectionEuid": os.geteuid(), "traversalErrorsChecked": True,
               "deviceInstalled": False, "runtimeTested": False, "readyToInstall": False}
     with tempfile.TemporaryDirectory(prefix="face-apex-") as temp:
         root = Path(temp)
@@ -235,7 +245,7 @@ def inspect_apex(apex, output):
         subprocess.run(["sudo", "mount", *options, str(image), str(mounted)], check=True, capture_output=True)
         try:
             total = 0
-            for path in sorted(mounted.rglob("*")):
+            for path in filesystem_entries(mounted):
                 relative = path.relative_to(mounted).as_posix()
                 checked_path(relative)
                 metadata = path.lstat()

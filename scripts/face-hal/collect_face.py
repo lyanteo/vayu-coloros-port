@@ -20,8 +20,9 @@ FACE_TEXT = re.compile(rb"biometrics[./]face|vendor[.]face_hal|libFaceService|fa
 
 
 def collect(mount, role, output):
-    report = {"schema": 2, "role": role, "files": [], "symlinks": [], "serviceTargets": [],
-              "hardwareExecutables": [], "scannedEntries": 0, "errors": []}
+    report = {"schema": 3, "role": role, "files": [], "symlinks": [], "serviceTargets": [],
+              "hardwareExecutables": [], "scannedEntries": 0, "errors": [],
+              "inspectionEuid": os.geteuid(), "directories": []}
     output.mkdir(parents=True, exist_ok=True)
     total = 0
 
@@ -31,7 +32,14 @@ def collect(mount, role, output):
             relative = Path(*relative.parts[1:])
         return Path(role) / relative
 
-    for directory, dirs, files in os.walk(mount, followlinks=False):
+    def walk_error(error):
+        report["errors"].append({"path": str(error.filename), "error": str(error), "stage": "directory-enumeration"})
+
+    for directory, dirs, files in os.walk(mount, followlinks=False, onerror=walk_error):
+        current = Path(directory)
+        if current.name in ("bin", "hw", "apex", "ta"):
+            report["directories"].append({"path": current.relative_to(mount).as_posix(),
+                                           "mode": oct(current.lstat().st_mode), "entries": len(dirs) + len(files)})
         for filename in sorted([*files, *(name for name in dirs if (Path(directory) / name).is_symlink())]):
             source = Path(directory) / filename
             relative = logical(source)
@@ -75,6 +83,7 @@ def collect(mount, role, output):
             destination.write_bytes(data)
             report["files"].append({"path": relative.as_posix(), "bytes": len(data),
                                     "sha256": hashlib.sha256(data).hexdigest(), "mode": oct(stat.S_IMODE(metadata.st_mode))})
+    report["complete"] = not report["errors"]
     (output / f"source-{role}.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"{role}: retained {len(report['files'])} Face inputs, {total} bytes; {len(report['symlinks'])} links inventoried")
     return report

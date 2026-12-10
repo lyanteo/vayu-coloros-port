@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/face-source-cache
-          key: samsung-face-inputs-v3-${{ inputs.source_tag }}-${{ inputs.source_ref }}
+          key: samsung-face-inputs-v4-${{ inputs.source_tag }}-${{ inputs.source_ref }}
 
       - name: Install offline inspection tools
         run: |
@@ -121,7 +121,7 @@ jobs:
               *EROFS*) sudo mount -t erofs -o loop,ro "$image" "$RUNNER_TEMP/mnt" ;;
               *) echo "Unsupported image filesystem: $image_name: $kind"; exit 1 ;;
             esac
-            python3 scripts/face-hal/collect_face.py "$RUNNER_TEMP/mnt" "$root" "$RUNNER_TEMP/face-source-cache"
+            sudo python3 scripts/face-hal/collect_face.py "$RUNNER_TEMP/mnt" "$root" "$RUNNER_TEMP/face-source-cache"
             cleanup_mount
           done
           test -s "$RUNNER_TEMP/face-source-cache/vendor/apex/com.samsung.android.biometrics.face.signed.apex"
@@ -131,7 +131,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
-          python3 scripts/face-hal/inspect_face.py apex "$RUNNER_TEMP/face-source-cache/vendor/apex/com.samsung.android.biometrics.face.signed.apex" "$RUNNER_TEMP/out"
+          sudo python3 scripts/face-hal/inspect_face.py apex "$RUNNER_TEMP/face-source-cache/vendor/apex/com.samsung.android.biometrics.face.signed.apex" "$RUNNER_TEMP/out"
 
       - name: Inspect vendor boot without starting its services
         continue-on-error: true

@@ -8,7 +8,7 @@ from pathlib import Path
 
 def summarize(source, output):
     roles = [json.loads(path.read_text()) for path in sorted(source.glob("source-*.json"))]
-    if not roles or any(role.get("schema") != 2 for role in roles):
+    if not roles or any(role.get("schema") != 3 or role.get("complete") is not True for role in roles):
         raise ValueError("Expected complete source path reports")
     report = {"roles": roles, "readyToInstall": False, "runtimeTested": False,
               "serviceTargets": [], "faceSymlinks": [], "errors": []}

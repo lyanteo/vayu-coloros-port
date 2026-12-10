@@ -3,9 +3,11 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from collect_face import collect
 from inspect_face import AuditError, boot_fragments, inspect_ramdisk
+from inspect_face import filesystem_entries
 from report_source import summarize
 from test_inspect_face import cpio
 import gzip
@@ -24,6 +26,27 @@ def boot_image(ramdisk, kernel=b"kernel", version=3):
 
 
 class SourceTests(unittest.TestCase):
+    def test_unreadable_directories_make_collection_incomplete(self):
+        def unreadable(_root, *, followlinks, onerror):
+            onerror(PermissionError(13, "Permission denied", "/image/bin/hw"))
+            return iter(())
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch("collect_face.os.walk", unreadable):
+                report = collect(root, "vendor", root / "out")
+            self.assertFalse(report["complete"])
+            self.assertEqual(report["errors"][0]["stage"], "directory-enumeration")
+            with self.assertRaises(ValueError):
+                summarize(root / "out", root / "out")
+
+    def test_apex_walk_cannot_silently_skip_unreadable_directories(self):
+        def unreadable(_root, *, followlinks, onerror):
+            onerror(PermissionError(13, "Permission denied", "/apex/bin"))
+            return iter(())
+        with patch("inspect_face.os.walk", unreadable):
+            with self.assertRaises(AuditError):
+                list(filesystem_entries(Path("/apex")))
+
     def test_symlink_service_and_generic_vintf_are_not_skipped(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
