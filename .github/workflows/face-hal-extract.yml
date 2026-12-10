@@ -108,6 +108,7 @@ jobs:
               system*) root=system ;;
               system_ext*) root=system_ext ;;
               product*) root=product ;;
+              odm*) root=odm ;;
               *) continue ;;
             esac
 
