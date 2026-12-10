@@ -1,0 +1,93 @@
+{
+  "scope": "static-session-buffer-and-state-observations-not-callable-header",
+  "sourceRepository": "AndroidBlobs/vendor_samsung_r5q",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "sourceFullSha256FromRunnerAudit": "6a1a7ead4c38544ba7fd9c9043e6189f149fea472ee07a367e6405e297e5796c",
+  "evidence": {
+    "manifest": "evidence/alternative-r5q-algorithm/session-contract/session-fragments.json",
+    "disassembly": "evidence/alternative-r5q-algorithm/session-contract/session-disassembly.txt",
+    "additionalFunctions": 11,
+    "additionalTransferredBytes": 2848,
+    "reusedRangesHashVerified": 33,
+    "combinedRangesHashVerified": 44,
+    "outerFunctionsRecheckedAgainstInstructionBytes": 5,
+    "outerInstructionsRechecked": 2437,
+    "outerDisassembly": "evidence/alternative-r5q-algorithm/api-disassembly.txt",
+    "fullFileIndependentlyVerifiedLocally": false,
+    "sparseReferenceMustNeverRun": true
+  },
+  "detector": {
+    "incomingX1": {
+      "observation": "Incoming x1 is overwritten by adrp x1 at 0x29db08 without an earlier read or save. Its incoming value does not influence this function body.",
+      "limitation": "This does not establish the historical declared parameter type or remove an ABI argument position."
+    },
+    "imageDescriptorMutation": {
+      "observation": "The rotation int32 at descriptor offset 24 is replaced with the signed remainder modulo 360 at 0x29e03c-0x29e044. On no detection, additional 90-degree attempts rewrite the descriptor. The descriptor is caller-writable, even though its image pointer is read as input.",
+      "addresses": ["0x29e03c", "0x29e044", "0x29e1e8", "0x29e1f4", "0x29e1f8"],
+      "limitation": "Negative angles and complete orientation behavior remain unsuitable for an unvalidated adapter."
+    },
+    "outputBytesCleared": 96,
+    "outputCapacityLimitation": "The outer body clears 96 bytes, but passes the result pointer to SRR_checkClosedEye. Its transitive writes are not bounded here, so 96 is not a proved complete allocation contract.",
+    "scratchBytesCleared": 98304,
+    "scratchBytesClearedHex": "0x18000",
+    "operationMode": "Incoming w2 is saved and stored to global 0x8e3890. Mode 1 has enrollment-like database handling. Other possible mode values have no verified enum contract.",
+    "databaseSelection": "With mode 1, count w4 selects the last of count contiguous slots: base + (count-1)*0x5a900. Count must remain positive and its complete upper bound is unverified. The shared count is written only after successful detection/quality branches, so callers cannot assume a failed detect refreshes it.",
+    "scratchLayoutObserved": [
+      {"offset": "0x0", "bytes": 12288, "operation": "generateHaitaoImage on the selected normalized main crop"},
+      {"offset": "0x3000", "bytes": 12288, "operation": "generateHaitaoImage after meanPaddingB with selector 6"},
+      {"offset": "0x6000", "bytes": 12288, "operation": "conditional lower-image variant and generateHaitaoImage"},
+      {"offset": "0xc000", "bytes": 12288, "operation": "copy the alternate normalized crop"},
+      {"offset": "0xf000", "bytes": 12288, "operation": "meanPaddingGlasses with selector 7"}
+    ],
+    "scratchLimitation": "These are observed 0x3000-byte regions inside the explicit 0x18000 clearing bound. The region at 0x9000 and transitive helper bounds are not a complete public buffer specification. No detector was called."
+  },
+  "normalizedCrops": {
+    "getNormalizedImagePadding": "Uses an intermediate 128x128 or 256x256 BGR alignment, resizes to 64x64, and requests 64x64 padding output. The detector invokes selectors 6 and 7 into separate process-global crop rings, each using 0x3000-byte slots. Internal alignment/resizer implementations still require complete bounds review.",
+    "generateHaitaoImage": "The retained loops separate 64x64x3 bytes into three 4096-byte planes, call Normalized_Gradient on each with width/height 64, and interleave them into exactly the observed 0x3000-byte destination loop. Normalized_Gradient itself has not been inspected here.",
+    "meanPaddingBAndGlasses": "Both copy 0x3000 bytes, then replace selected source-defined image regions. These are preprocessing operations, not identity or liveness decisions.",
+    "addresses": ["0x2b1564", "0x2b1570", "0x2b158c", "0x2b161c", "0x2b164c", "0x2b1b08", "0x2b1b50", "0x2b1b6c", "0x2b1b88", "0x2b1b9c", "0x2b1ba8", "0x2b1bf0"]
+  },
+  "extraction": {
+    "observedArguments": {
+      "x0": "Detection-result buffer; offsets 0x58/0x5c are read",
+      "x1": "Detector-produced crop/scratch bytes; observed reads at offsets 0,0x3000,0x6000,0xc000,0xf000",
+      "x2": "Non-null pointer passed to sec_face_liveness; its pointee is not dereferenced by sec_face_liveness in the retained body",
+      "x3": "Caller-writable feature packet; 0x3000 bytes cleared at state zero, written by feature getters and copied to global staging",
+      "x4": "Diagnostic descriptor"
+    },
+    "stateAddress": "0x8e3860",
+    "observedStages": [
+      {"state": 0, "operation": "Clear feature packet, call real sec_face_liveness, reset stage to zero on nonzero liveness result"},
+      {"state": 1, "operation": "Advance to 2, optionally run main extraction and getFeature(selector 0) at packet offset 0"},
+      {"state": 2, "operation": "Advance to 3, optionally extract the crop at 0x3000 and getFeature(selector 1) at packet offset 0x700"},
+      {"state": 3, "operation": "Advance to 4, optionally extract crop 0x6000 and write main features at packet offset 0xe00"},
+      {"state": 4, "operation": "Advance to 5, optionally run partial extraction on crops 0xc000/0xf000 and write partial features at packet offset 0x1c00"},
+      {"state": 5, "operation": "Advance to 6"}
+    ],
+    "stateMachineLimitation": "The function can advance multiple stages in one call; global mode and detection flags change which stages execute. A zero return at 0x2a0408 can occur while work is incomplete. It must not independently authorize registration, matching or liveness.",
+    "blockedLivenessZero": "sec_face_liveness explicitly returns zero when the process-global block byte at 0x8e383c is one (0x2a0084-0x2a0098); a repeated-failure branch also latches that byte and returns zero. This is not a passed liveness decision. The complete verify path rejects that block with 100. Any future bridge must preserve the block and full comparison result rather than interpreting liveness zero alone as acceptance.",
+    "mainFeatureDimensions": "initFE sets the main descriptor length to 448; getFeature copies length*4 bytes. On this initialized path that is 0x700 bytes per main vector. Full network/extraction contracts remain unverified.",
+    "partialFeatureDimensions": "init_PartialfaceFE writes 128 to its own descriptor. This differs from SetEnrollDB's partial feature size 320 and must not be conflated with a complete template field layout."
+  },
+  "registration": {
+    "genericReturnZeroIsNotCompletion": "The outer function loads current enrollment progress before checking extraction stage >=6. It returns 11 for an unfinished extraction stage. After later comparison/update branches, it returns zero even when the selected progress is still intermediate; a complete enrollment callback cannot be based on this return alone.",
+    "addresses": ["0x2a0538", "0x2a0548", "0x2a0550", "0x2a08b4", "0x2a08bc", "0x2a08c4", "0x2a0908", "0x2a0a20"],
+    "lookupSelectedPrefix": [0,15,30,50,60,65,70,80,85,90,95,97,100],
+    "followingInt32AtIndex13": 100664844,
+    "followingInt32AtIndex14": 196636,
+    "lookupLimitation": "Existing verified rodata contains a progress-like prefix only through index 12; subsequent words are not ordinary 0..100 progress values. Object/table bounds and a legitimate stop condition still need proof. Do not infer that SetEnrollDB(30,...) permits indexing this lookup through 30, or invent a completion threshold."
+  },
+  "initializerCaveat": "New helper bodies show local allocation/network construction and mixed success conventions. initCNNDetNet returns 1 after ConstructCNNDet without inspecting that call's return. Even an eventual outer create return 0 would not prove valid detection or recognition.",
+  "nextUsefulWork": [
+    "Review transitive crop/alignment/gradient and extraction bounds before defining a callable engine wrapper",
+    "Resolve stage, mode, liveness and complete enrollment stop/template semantics without changing thresholds",
+    "Exercise the corrected source transport on a runner only if a new run is authorized; the single dispatched initializer run did not execute native code",
+    "Keep real matching, positive identity mapping, enrollment authorization and Samsung Face 2.0/camera integration as unproven"
+  ],
+  "nativeDonorExecutedLocally": false,
+  "detectorOrRecognitionExecuted": false,
+  "faceImagesOrTemplatesUsed": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}

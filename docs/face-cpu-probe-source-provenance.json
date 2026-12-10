@@ -1,0 +1,22 @@
+{
+  "scope": "small-source-transport-check-no-native-execution",
+  "repository": "AndroidBlobs/vendor_samsung_r5q",
+  "commit": "ad0c8b31e6fc99b8dca7d42b3e0c5b5d1c34acf1",
+  "treeSha": "65a9d7a6626894d77d5443f042895960d16fcc09",
+  "path": "proprietary/vendor/lib64/libsecFR.so",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "sourceBytes": 9054688,
+  "sourceSha256FromPriorRunnerAudit": "6a1a7ead4c38544ba7fd9c9043e6189f149fea472ee07a367e6405e297e5796c",
+  "rawUrl": "https://raw.githubusercontent.com/AndroidBlobs/vendor_samsung_r5q/ad0c8b31e6fc99b8dca7d42b3e0c5b5d1c34acf1/proprietary/vendor/lib64/libsecFR.so",
+  "commitAndPathMetadataChecked": true,
+  "rangeStatus": 206,
+  "checkedBytes": 64,
+  "headerSha256": "ce9fcd8a4783390a21630ab467723f0f3b69e68912d1a42e7897c808e7fab949",
+  "previousResearchMetadataCorrection": "alternative-donor-research.json labels ad0c8b31 as treeSha; the Git API identifies it as a commit. Its actual tree SHA is recorded above. The selected immutable library blob is unchanged.",
+  "fullSourceDownloadedLocally": false,
+  "fullSourceIndependentlyVerifiedLocally": false,
+  "nativeDonorExecutedLocally": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}

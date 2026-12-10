@@ -1,0 +1,19 @@
+{
+  "scope": "runner-only-emulated-native-initialization-not-recognition",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "sourceSha256": "6a1a7ead4c38544ba7fd9c9043e6189f149fea472ee07a367e6405e297e5796c",
+  "sourceBytes": 9054688,
+  "fullSourceVerified": false,
+  "algorithmBytesModified": false,
+  "environment": "qemu-aarch64 with explicit glibc LIBC-version forwarding shims",
+  "libraryLoaded": false,
+  "initializerSucceeded": false,
+  "faceMatchingTested": false,
+  "livenessTested": false,
+  "faceImagesOrTemplatesUsed": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false,
+  "errorType": "HTTPError",
+  "error": "HTTP Error 403: rate limit exceeded"
+}

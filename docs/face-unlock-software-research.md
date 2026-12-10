@@ -185,6 +185,57 @@ and the restricted credstore token-retrieval API do not establish a usable
 verification backend. Neither service was called. The trusted verifier and
 per-user SID source remain unresolved.
 
+## CPU initializer probe and source-download correction
+
+The isolated initializer experiment was published as
+`f69e4124413c8bf360deb4270cae4864e8650317` and dispatched once. Run
+[48503778727](https://github.com/lyanteo/vayu-coloros-port/actions/runs/48503778727)
+failed at the unauthenticated GitHub API source download with HTTP 403 rate
+limiting. Its 563-byte report artifact passed SHA-256 and ZIP CRC verification.
+The full source was not retrieved, the library was not loaded and the initializer
+was not called. The failure establishes no engine initialization result.
+
+The corrected downloader uses a public raw URL pinned to donor commit
+`ad0c8b31e6fc99b8dca7d42b3e0c5b5d1c34acf1`. Selected GitHub metadata confirmed
+the path names the same audited blob and size, and a 64-byte range matched the
+previous ELF header evidence. The complete 9 MB source was not downloaded to the
+phone. Full size, SHA-256, Git blob SHA-1 and ELF architecture validation remain
+mandatory on the runner. The source request sends no credential. Reports now
+identify the download/build/execution stage so a transport failure cannot appear
+to be a tested engine failure. Thirteen synthetic reader/platform/report tests,
+two C syntax checks and all three workflow shell checks passed. The corrected
+version has not been dispatched; the original run was not repeated.
+
+## Additional session and buffer evidence
+
+Only 2,848 further function bytes were transferred, with all 33 reused ranges
+and all 44 combined ranges hash-verified. Five outer functions' 2,437 disassembled
+instructions were checked against retained bytes. The new sparse reference
+remains incomplete and must never run. No face image or template was used.
+
+The incoming detector argument `x1` is overwritten before it is read or saved;
+its historical declared type remains unknown. The detector also changes the
+caller's rotation descriptor during its orientation search. It clears 96
+result bytes and 98,304 scratch bytes; transitive result writes still need
+complete bounds. It fills
+several 12,288-byte crop/preprocessing regions consumed by extraction, including
+offsets `0`, `0x3000`, `0x6000`, `0xc000` and `0xf000`. Retained helper loops
+process 64x64x3 crops; complete bounds of their callees are still unverified.
+
+Extraction advances process-global stages 0 through 6 and may perform multiple
+stages in one call. Initialized main vectors have 448 float-sized elements
+(`0x700` bytes); these are parts of a separate `0x3000` packet. A generic zero
+return can occur before the full operation is complete. Registration returns
+11 while extraction is incomplete and later can return zero with intermediate
+progress. Neither value alone establishes a completed enrollment or match.
+`sec_face_liveness` can also return zero while the global block byte is set;
+the full verify path rejects that block with 100. A standalone liveness zero
+therefore cannot authorize a match.
+The retained progress-like lookup ends at 100 at index 12; following words are
+not normal progress values. Its complete bounds and valid stop rule remain
+unverified. Detailed addresses and limitations are in
+[`face-secfr-session-contract.json`](face-secfr-session-contract.json).
+
 ## Remaining repair work
 
 A working implementation still needs verified parameter/result types, safe

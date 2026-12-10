@@ -1,0 +1,23 @@
+{
+  "scope": "corrected-cpu-probe-source-validation-no-donor-execution",
+  "readerTestsPassed": 13,
+  "cSyntaxChecksPassed": 2,
+  "workflowShellBlocksPassed": 3,
+  "embeddedPythonBlocks": 0,
+  "pythonFilesParsed": 4,
+  "sourceTransport": "public raw HTTPS pinned commit; full audited hashes still mandatory",
+  "originalRunID": 48503778727,
+  "originalRunOutcome": "source-download-rate-limit-no-native-execution",
+  "newDispatches": 0,
+  "files": {
+    "cpu-probe/compat.c": "3445c98d94a3add45c5874ae4edef7c832f6ac45c90b85e9ae74997bad89a4f0",
+    "cpu-probe/compat.map": "1cee2b0380bf930687d4d68a9a974f1d924a535e6b104b17572803cbf603348c",
+    "cpu-probe/probe.c": "ccd04b98017bf8a0d6a95a8444910c874d378eca9d9090c086180e0af5e32b8d",
+    "cpu-probe/run_probe.py": "3bbee5d7cb2e7534c3fc83d9c92b07a5b45f74e6dc849a37e52bf00f02d6af50",
+    "cpu-probe/test_run_probe.py": "eb7c8b587fac54ebdbcd02908f89a4107a703ed54bedfd25bd85142400abdb39",
+    "cpu-probe/README.md": "3437e789ce5cac6008d4b79f5919c238ff075da3f358733bc796b1d1a1acb8f8",
+    "face-cpu-init-probe.yml": "84c3d9767cf33108d816c896e4fc217bfc89ae44876d6b5bd4cf68c078b28840"
+  },
+  "readyToInstall": false,
+  "runtimeTested": false
+}
