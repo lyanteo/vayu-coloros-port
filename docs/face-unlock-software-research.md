@@ -1,0 +1,110 @@
+# Samsung Face repair: offline software path research
+
+The current port still has no working Face HAL. This change supplies a bounded
+ELF reader and records why the existing donor engines cannot be substituted.
+Installation and runtime readiness remain false.
+
+The source changes belong only to `lyanteo/vayu-coloros-port`. The investigation
+does not modify the running phone, its security policy or its biometric data.
+
+## Findings
+
+The SM-G990B donor uses QSEE trustlet `sec_fr`; its public certificate chain
+names Samsung SM8350. The phone reports SM8150 / msmnile. These are different
+platform/signing inputs. Certificate names do not prove the phone's actual TEE
+trust policy or a runtime rejection.
+
+The older public r5q engine's `sec_fr_engine_IsTZSuppor` returns zero, but the
+real service still reaches QSEE. `FaceService::engineInit` calls the engine at
+0x20e30. Fresh initialization loads `sec_fr`. Opening a session sends command
+14 at 0x5b7c. The frame branch labelled CPU sends command 7 through
+`QSEECom_send_modified_cmd_64` at 0x8e90. Final authentication sends command 8 at
+0x95f8 and copies response token/result fields. The non-TZ label does not make
+this stack independent of the Samsung trustlet.
+
+The gta8wifi Face 2.0 alternative uses `libFaceAuth`, ArcSoft and TEEC. Its
+constructor, enrollment and authenticate handler call TEEC. The inspected m31
+engine also uses TEEC. Neither provides a ready substitute for the current
+service.
+
+There is a separate r5q software algorithm, `libsecFR.so`. Runner audit
+[48481208803](https://github.com/lyanteo/vayu-coloros-port/actions/runs/48481208803)
+verified immutable Git blob `692b2161b469c5f55d5c050c6c6a6d745de1663f` from
+`AndroidBlobs/vendor_samsung_r5q`. Its 9,054,688-byte contents have SHA-256
+`6a1a7ead4c38544ba7fd9c9043e6189f149fea472ee07a367e6405e297e5796c`.
+This is public mirror provenance, not independent official firmware validation.
+
+The algorithm exports local creation, detection, liveness, feature extraction,
+registration and verification functions. Its 20 dynamic imports are libc,
+math and logging functions. It has no dynamic TEE or dlopen import. The
+verification function reaches actual `CompareEnrollDB_Verify` implementations.
+All 20 imports have matching names in the phone's direct required libraries;
+that check does not prove loader namespace, symbol version or runtime ABI
+compatibility.
+
+## API constraints established by selected function bytes
+
+Only 99,790 bytes were transferred to inspect ten function bodies and their
+ELF metadata. The full algorithm remains on the runner. Selected byte ranges
+and their hashes are local evidence; the locally synthesized sparse reference
+is incomplete and must never be executed or installed.
+
+`sec_face_create` initializes detector, feature extraction, liveness and the
+enrollment database. It also sets built-in thresholds. These should be traced
+and preserved when establishing the algorithm contract.
+
+`sec_face_detect` clears 0x18000 bytes of caller scratch storage. The image
+descriptor has dimension, stride, rotation and format fields; dimensions below
+64 and unsupported rotation/format values have rejection paths. The complete
+types and enumeration values remain unresolved.
+
+`sec_face_extractFeature` has state-dependent liveness and extraction calls.
+`sec_face_getOutTemplate` copies 0x3000 bytes, but registration also indexes
+template slots with stride 0x5a900. The 0x3000 staging output must not be treated
+as a complete enrollment database entry.
+
+`sec_face_verify` returns several states. Its incompatible-template branch
+returns 100; that is not a match. Comparison produces a candidate index, which
+is zero-based and cannot be returned directly as a framework face identifier.
+The complete result and liveness contract must be established before an
+adapter is implemented.
+
+## Reproducing bounded inspection
+
+Use the small `face-software-donors.json` report from the audit artifact. The
+reader requires immutable blob addressing, rejects ignored or malformed HTTP
+ranges before reading their bodies, checks overlapping bytes and enforces a
+256 KiB total transfer budget. It records local incompleteness explicitly.
+
+```sh
+python3 scripts/face-hal/fetch_elf_fragments.py \
+  --audit face-software-donors.json --input-id r5q-algorithm \
+  --output selected-native-evidence \
+  --symbol sec_face_create --symbol sec_face_detect \
+  --symbol sec_face_extractFeature --symbol sec_face_liveness \
+  --symbol sec_face_register --symbol sec_face_verify \
+  --symbol sec_face_getOutTemplate
+```
+
+Disassemble only the selected address ranges listed in the generated manifest.
+Other sparse-file offsets contain placeholders, not source bytes. The full
+source digest was verified on the runner; the complete library is not
+independently rehashed on the phone.
+
+## Remaining repair work
+
+A working implementation still needs verified parameter/result types, safe
+buffer and template handling, per-user identity mapping, enrollment
+authorization and a compatible Samsung Face 2.0/3.0 service. Legitimate hardware
+auth-token integration has not been established for this algorithm. None of
+these requirements may be replaced by fabricated matches or tokens.
+
+The current phone also lacks the Samsung executable, init definition and Face
+VINTF declaration found necessary by the startup audit. No candidate was
+installed, no donor code was executed and no face images or templates were
+used in this research.
+
+The runner audit succeeded and its 40,473-byte artifact passed SHA-256 and ZIP
+CRC validation. The initial tool suite passed 41 tests; the bounded fragment
+reader then passed seven additional tests, including an independently packed
+ELF fixture, ignored ranges and changed overlapping bytes.
