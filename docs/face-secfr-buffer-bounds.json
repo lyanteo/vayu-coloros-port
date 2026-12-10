@@ -1,0 +1,68 @@
+{
+  "scope": "static-transitive-buffer-and-enrollment-state-review",
+  "sourceRepository": "AndroidBlobs/vendor_samsung_r5q",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "sourceFullSha256FromRunnerAudit": "6a1a7ead4c38544ba7fd9c9043e6189f149fea472ee07a367e6405e297e5796c",
+  "evidence": {
+    "boundsManifest": "evidence/alternative-r5q-algorithm/buffer-bounds/bounds-fragments.json",
+    "boundsDisassembly": "evidence/alternative-r5q-algorithm/buffer-bounds/bounds-disassembly.txt",
+    "alignmentManifest": "evidence/alternative-r5q-algorithm/alignment-contract/alignment-fragments.json",
+    "alignmentDisassembly": "evidence/alternative-r5q-algorithm/alignment-contract/alignment-disassembly.txt",
+    "eyeMatrixManifest": "evidence/alternative-r5q-algorithm/eye-matrix/eye-matrix-fragments.json",
+    "eyeMatrixDisassembly": "evidence/alternative-r5q-algorithm/eye-matrix/eye-matrix-disassembly.txt",
+    "newFunctions": 13,
+    "additionalTransferredBytes": 17992,
+    "previousRangesHashVerified": 44,
+    "finalRangesHashVerified": 57,
+    "newInstructionWordsChecked": 4498,
+    "fullFileIndependentlyVerifiedLocally": false,
+    "sparseReferencesMustNeverRun": true
+  },
+  "closedEyeResultArgument": {
+    "observation": "sec_face_detect passes its result base as incoming x5 to SRR_checkClosedEye. That wrapper never explicitly reads or saves incoming x5 before overwriting it at 0x2c6d64. Its two earlier MatCreate_WithDataRCT calls consume only the retained x0..x3 inputs; the inspected matrix constructor does not retain incoming x5 either.",
+    "separateLandmarkInput": "The wrapper retains incoming x4 (result+0x10) and forwards it as the landmark input to getEyeRegions. getEyeRegions reads offsets 0..0x1c and passes them to CalcRotationMatrix. That matrix helper reads the same 32-byte input before calls, without retaining/passing the landmark pointer or writing to it. No result-base write is observed in this eye path. Other detector/alignment result uses remain unresolved; 96 bytes is still an observed outer clear size, not a fully proved detector output allocation contract.",
+    "workspaces": "SRR_checkClosedEye creates two 51x51x3 eye buffers in its internal caller workspace and writes scores through incoming x6/x7. Its processing allocates and uses further workspace based on landmark-derived crop sizes. These are not writes through the unused incoming x5.",
+    "builtinScoreThreshold": {"address": "0x1a988", "float32": 0.8999999761581421, "changed": false},
+    "limitation": "This threshold concerns the inspected closed-eye score checks, not a verified face identity or liveness acceptance threshold. No eyes, faces or templates were processed."
+  },
+  "gradient": {
+    "function": "Normalized_Gradient",
+    "address": "0x2b1f70",
+    "bodyBytes": 9416,
+    "observedStackReservationBytes": 180816,
+    "observedStackReservationHex": "0x2c250",
+    "callerGeometry": "The inspected generateHaitaoImage caller invokes it with 64x64 single-channel planes. Internal variable-size indexing and normalizations use several fixed stack regions; arbitrary dimensions must not be inferred safe.",
+    "callerMemoryObservation": "The retained input/output loops read bytes from the supplied plane, process stack float arrays, and overwrite plane pixels with clamped output. Only memcpy/memset/stack-failure calls occur in this body. A full path-wise proof of every stack and plane access has not been completed.",
+    "integrationImplication": "A future worker must account for the substantial transitive stack use and preserve the 64x64 preprocessing path. This report does not execute or replace gradient code."
+  },
+  "alignmentAndResize": {
+    "FivePointAlign": "Forwards the source image, target geometry and a generated mapping matrix to affineMat. The retained affineMat body includes coordinate checks and target-dependent writes for one or three channels.",
+    "FivePointAlignPadding": "Incoming x0 is unused in this wrapper; its input/output workspace and crop dimensions come from later arguments. The source-image pointer must not be guessed from its first argument alone.",
+    "SAITcvResize": "The observed 128-to-64 resize chooses a 2x area path when ratio tests pass. It tail-calls SAITcvresizeAreaFast_Invoker; other ratios use cvResizeLinear. Their complete transitive bounds are not established here.",
+    "remainingHelpers": ["CalculateMapMatrix", "CalculateMapMatrixfl", "SAITcvresizeAreaFast_Invoker", "cvResizeLinear", "resize_BGR_planar"],
+    "completeBoundsVerified": false
+  },
+  "enrollmentCount": {
+    "getNumEnrollDB": "The 16-byte function returns the int32 named m_nEnrollImage through the verified relocation at 0x8a02f0. It exposes the process-global count, not an enrollment authorization result.",
+    "countAddress": "0x8b07bc",
+    "sizeAddress": "0x8b07c4",
+    "SetEnrollDB": "Writes the caller size to m_nEnrollSize, size+1 to m_nEnrollExtSize, size-7 to m_nEnrollSize_sub and clears m_nEnrollImage. The inspected sec_face_create passes 30, leaving an outer count bound of 30.",
+    "Update_Enroll": "Checks count < m_nEnrollSize at 0x2a9c38-0x2a9c44; later increments m_nEnrollImage at 0x2a9f68-0x2a9f6c or stores 6 on a special branch. This body does not establish a stop at lookup index 12.",
+    "progressMismatch": "sec_face_register indexes the progress-like table without a visible table bound. Existing verified bytes have conventional 0..100 values only through index 12, while the internal database count can grow further. The legitimate caller stop rule remains unresolved. Do not clamp the count or fabricate enrollment completion.",
+    "noCountOrThresholdChanged": true
+  },
+  "implementation": {
+    "component": "native/face-cpu-frame",
+    "newFiles": ["secfr_image_input.h", "secfr_image_input.cpp", "test_secfr_image_input.cpp"],
+    "behavior": "Uses the existing bounded normalizer, owns a packed NV21 copy, locks geometry after the first valid frame, and emits a fresh 32-byte image descriptor with selector 0. Static assertions check all observed field offsets. Fresh metadata isolates the engine's rotation-descriptor mutation from stored source orientation.",
+    "validation": "Both synthetic normalizer and descriptor integration executables passed -Wall -Wextra -Werror, AddressSanitizer and UBSan.",
+    "validationReport": "secfr-image-input-validation.json",
+    "limitations": "Image-argument preparation only. No detector signature, native library call, camera, complete result/template contract or authentication decision is implemented. Pointer lifetime and serial worker use are explicit API requirements."
+  },
+  "nativeDonorExecuted": false,
+  "cameraOrPhoneServiceOpened": false,
+  "faceImagesOrTemplatesUsed": false,
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}

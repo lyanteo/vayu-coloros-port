@@ -42,6 +42,7 @@ enum class FrameError {
     PlaneTooShort,
     ArithmeticOverflow,
     AllocationFailed,
+    GeometryChanged,
 };
 
 // A memory budget for this utility, not a claim about any matching engine.

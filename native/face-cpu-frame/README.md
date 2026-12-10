@@ -33,6 +33,28 @@ To include AddressSanitizer and UndefinedBehaviorSanitizer and record source
 hashes, run `python3 run_tests.py --sanitizers --report validation.json`.
 Use `--build-root` if a specific writable temporary directory is required.
 
+`SecFrImageInput` connects this normalizer to the statically observed 32-byte
+r5q image descriptor. It owns an exact NV21 copy and emits selector 0 with
+width/height as the packed row stride/Y allocation. Static assertions pin all
+eight descriptor offsets on a 64-bit target. This is only the image argument;
+the detector's remaining arguments and result contract are not declared here.
+
+The first valid frame fixes geometry for one owner, matching the observed lack
+of engine BGR resizing. A later frame with different width or height is rejected,
+including swapped dimensions with equal area. Input dimensions must be even and
+at least 64; the existing 4096 limit remains an allocation budget, not validated
+engine support. Failed preparation preserves the preceding bytes, but consumers
+must use a frame only when its own preparation succeeded.
+
+`MakeDescriptor` returns fresh writable metadata so the detector's rotation
+search cannot change the stored source orientation. It does not rotate or
+mirror pixels. Pixel storage is borrowed until the next successful preparation
+or owner destruction. Use one owner serially per future engine lifetime and
+never retain that pointer across those events. Copying/moving the owner is
+disabled. The test runner now runs both normalization and descriptor integration
+tests with synthetic padded/interleaved planes and optional sanitizers. No
+native engine is called, and camera orientation remains unvalidated.
+
 Matching, liveness, enrollment authorization, per-user identities, storage,
 Samsung Face 2.0 transport and camera acquisition remain separate unfinished
 work. This component alone is not a Face HAL or an installable repair.

@@ -236,6 +236,40 @@ not normal progress values. Its complete bounds and valid stop rule remain
 unverified. Detailed addresses and limitations are in
 [`face-secfr-session-contract.json`](face-secfr-session-contract.json).
 
+## Owned image descriptor input and transitive bounds
+
+`native/face-cpu-frame/SecFrImageInput` now connects the existing normalizer to
+the observed image argument layout. It owns packed NV21 storage and returns
+fresh writable descriptor metadata with selector 0. Static assertions cover
+all eight offsets in the 32-byte structure. The first valid frame fixes width
+and height for the owner's lifetime, including rejection of swapped dimensions
+with the same area. This addresses the observed engine allocation without a
+resize path. Rebuilding metadata prevents the detector's rotation search from
+altering stored source orientation. No pixels are rotated or mirrored by this
+adapter. Both standalone normalization and descriptor integration tests passed
+with warnings as errors, AddressSanitizer and UBSan using synthetic arrays only.
+The image owner calls no donor entry point and implements no detection result.
+
+Thirteen further helper bodies required 17,992 bytes; all 44 preceding and 57 final
+ranges were hash-verified, and 4,498 new instruction words matched the retained
+bytes. `SRR_checkClosedEye` ignores its incoming result-base argument `x5`.
+It separately forwards landmark bytes inside the result to `getEyeRegions` and
+a matrix helper; that path reads 32 landmark bytes without an observed write
+to them. Other result/alignment uses remain unresolved. The gradient helper
+reserves `0x2c250` bytes on the stack and is called for 64x64 planes. A future
+worker must account for that stack use. Alignment and resize helper chains
+still require complete bounds; no complete detector allocation contract is
+claimed. Addresses and limitations are in
+[`face-secfr-buffer-bounds.json`](face-secfr-buffer-bounds.json).
+
+`getNumEnrollDB` exposes the process-global enrollment-image count. Creation
+sets a database size of 30, while the observed progress-like table has normal
+progress values only through index 12. The inspected update function can grow
+the count beyond 12, and the outer registration function lacks a visible table
+bound. A legitimate caller stop rule must be established before enrollment;
+neither arbitrary clamping nor fabricated completion is implemented. No Actions
+workflow was dispatched for this work, and the failed initializer was not rerun.
+
 ## Remaining repair work
 
 A working implementation still needs verified parameter/result types, safe

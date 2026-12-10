@@ -1,0 +1,33 @@
+{
+  "scope": "synthetic-nv21-normalizer-tests",
+  "passed": true,
+  "executablesPassed": [
+    "test_nv21_frame",
+    "test_secfr_image_input"
+  ],
+  "compiler": "clang++",
+  "flags": [
+    "-std=c++17",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fsanitize=address,undefined",
+    "-fno-sanitize-recover=all",
+    "-fno-omit-frame-pointer"
+  ],
+  "sourceSha256": {
+    "nv21_frame.h": "c4448e35d1f0cf0cae25f364adde8a86216eaf8b61951901aff3a2537b953dfb",
+    "nv21_frame.cpp": "7e8b5ee049d4c3a016a194aa7b00549576ad49bc21eb206ec507921ec0d5ff68",
+    "test_nv21_frame.cpp": "0307fd486829db1563662df5431a6a55f6101a7c3577df952341158ebb515462",
+    "run_tests.py": "2711c4c577d6d6155511bf2f443ade422b24179927d655f745f0425d9a3f309b",
+    "secfr_image_input.h": "df572360d748d8da84da25260ac0af61b2afb6e25e17168405dd56b566ae2b61",
+    "secfr_image_input.cpp": "e2580734b2fe928894dbaaf355d40a1cd0e88b137200c7ae3244a4b78656268a",
+    "test_secfr_image_input.cpp": "bdd00d8499d62f1ce9a4e15dcd9d764a86d269043c43ac056f027a132c94e37f"
+  },
+  "normalizerExecutedWithSyntheticData": true,
+  "nativeDonorExecuted": false,
+  "cameraOpened": false,
+  "biometricDataUsed": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}
