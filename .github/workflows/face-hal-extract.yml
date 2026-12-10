@@ -149,6 +149,8 @@ jobs:
                 -name 'libteecl.so' -o \
                 -name 'libFace*.so' -o \
                 -name 'libface*.so' -o \
+                -path '*/apex/*face*.apex' -o \
+                -path '*/apex/*biometric*.apex' -o \
                 -path '*/etc/init/*face*' -o \
                 -path '*/etc/init/*biometric*' -o \
                 -path '*/etc/vintf/*face*' -o \
@@ -192,8 +194,13 @@ jobs:
                 if [ -f "$RUNNER_TEMP/mnt/$expected" ]; then echo "EXACT $expected"; fi
               done
               find "$RUNNER_TEMP/mnt" -type f \
-                \( -iname '*face*' -o -iname '*biometric*' -o -iname '*seh*' -o -iname '*secfr*' \) \
+                \( -iname '*face*' -o -iname '*biometric*' -o -iname '*seh*' -o -iname '*secfr*' \\) \
                 -printf '%p %s bytes\n' 2>/dev/null | sed "s#^$RUNNER_TEMP/mnt/##" | sort || true
+              for apex in "$RUNNER_TEMP/mnt"/apex/*face*.apex "$RUNNER_TEMP/mnt"/apex/*biometric*.apex; do
+                [ -f "$apex" ] || continue
+                echo "APEX_CONTENT $(basename "$apex")"
+                unzip -l "$apex" 2>/dev/null | grep -Ei 'manifest|bin|service|face|biometric' | head -120 || true
+              done
               cleanup_mount
             done
           } > "$RUNNER_TEMP/out/service-audit.txt"
