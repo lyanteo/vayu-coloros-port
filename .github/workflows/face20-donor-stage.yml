@@ -1,0 +1,41 @@
+name: Face 2.0 donor staging (no installation)
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage_donor:
+        description: "Siapkan bundle donor terpisah di runner; tidak dipasang ke ROM"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Uji packager dengan data sintetis
+        run: python3 -m unittest discover -s scripts/face -p 'test_package_face20_donor.py' -v
+
+      - name: Siapkan bundle donor di direktori terpisah
+        if: inputs.stage_donor
+        run: |
+          set -euo pipefail
+          command -v readelf
+          python3 scripts/face/package_face20_donor.py --output work/face20-donor
+          echo 'Bundle Face 2.0 disiapkan terpisah; tidak dipasang ke image. Kompatibilitas TEEC, kamera dan autentikasi belum terbukti.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Simpan laporan kecil saja
+        if: inputs.stage_donor
+        uses: actions/upload-artifact@v4
+        with:
+          name: face20-donor-package-report
+          path: work/face20-donor/package-report.json
+          if-no-files-found: error
+          retention-days: 7

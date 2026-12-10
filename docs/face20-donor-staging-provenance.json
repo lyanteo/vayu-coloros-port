@@ -1,0 +1,82 @@
+{
+  "repository": "BasGame1/vendor_samsung_gta8wifi",
+  "commit": "692729b71beb5868fa6c54f6dba9314c103dc39e",
+  "tree": "84e18292125e9ae85cefdf7882c1c6f8ef8f8069",
+  "recursiveTreeTruncated": false,
+  "recursiveTreeEntries": 602,
+  "selectedFiles": [
+    {
+      "path": "proprietary/vendor/bin/hw/vendor.samsung.hardware.biometrics.face@2.0-service",
+      "bytes": 40760,
+      "gitBlobSha1": "068cfa8f94cae231582054bdf57d666120e6a0c0",
+      "elf64Aarch64Expected": true
+    },
+    {
+      "path": "proprietary/vendor/etc/init/vendor.samsung.hardware.biometrics.face@2.0-service.rc",
+      "bytes": 334,
+      "gitBlobSha1": "d0090d764cfd738c79aa9ce0c46e5e651d775c91",
+      "elf64Aarch64Expected": false
+    },
+    {
+      "path": "proprietary/vendor/bin/tee_rpc",
+      "bytes": 11776,
+      "gitBlobSha1": "987df9862ecf7fd7e188babd2e4f6d8b3aa01058",
+      "elf64Aarch64Expected": true
+    },
+    {
+      "path": "proprietary/vendor/lib64/libFaceAuth.so",
+      "bytes": 476072,
+      "gitBlobSha1": "43632e174ffae7d5c96ffff75f3034cc88b81e5b",
+      "elf64Aarch64Expected": true
+    },
+    {
+      "path": "proprietary/vendor/lib64/libarcsoft_faceid.so",
+      "bytes": 43349344,
+      "gitBlobSha1": "c58617a182f95023f289ac75a2cdd1db0204e1ce",
+      "elf64Aarch64Expected": true
+    },
+    {
+      "path": "proprietary/vendor/lib64/libmpbase.so",
+      "bytes": 5184,
+      "gitBlobSha1": "2d9ea238fcd7fe67c74c08814c203bc687925ddf",
+      "elf64Aarch64Expected": true
+    },
+    {
+      "path": "proprietary/vendor/lib64/libteec.so",
+      "bytes": 19816,
+      "gitBlobSha1": "d2127bc44629c84ca8a4a79bca9dc4745b4186f8",
+      "elf64Aarch64Expected": true
+    },
+    {
+      "path": "proprietary/vendor/lib64/vendor.samsung.hardware.biometrics.face@2.0.so",
+      "bytes": 234936,
+      "gitBlobSha1": "7ac7fbe1bba9d7d0afa66b2a1e1d7a5ec5d950a7",
+      "elf64Aarch64Expected": true
+    },
+    {
+      "path": "proprietary/vendor/firmware/facebeauty_cadence.bin",
+      "bytes": 409568,
+      "gitBlobSha1": "c79d00e5e883717bd824cfa216d136e68f588523",
+      "elf64Aarch64Expected": false
+    },
+    {
+      "path": "proprietary/vendor/firmware/faceid_fw.bin",
+      "bytes": 2742868,
+      "gitBlobSha1": "9db5e47dcdb57e8d6e5ccfc53e2240d0d1c0d62c",
+      "elf64Aarch64Expected": false
+    }
+  ],
+  "selectedFileCount": 10,
+  "selectedDownloadBytes": 47290658,
+  "locallyFetchedDonorSource": {
+    "path": "proprietary/vendor/etc/init/vendor.samsung.hardware.biometrics.face@2.0-service.rc",
+    "bytes": 334,
+    "sha256": "6bb4bfe7682434019367951301a851e2ec331037484d5313a09c81289b26b247",
+    "gitBlobVerified": true
+  },
+  "fullDonorDownloadedLocally": false,
+  "nativeDonorExecuted": false,
+  "halInstalledToImage": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}
