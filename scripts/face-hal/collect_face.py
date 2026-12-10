@@ -15,7 +15,8 @@ from pathlib import Path
 PATTERNS = ["libFaceService.so", "libsecfr_*.so", "cdsp_face.so", "libcdsp_face_skel.so",
             "vendor.samsung.hardware.biometrics.face*.so", "android.hardware.biometrics.face*.so",
             "com.samsung.android.biometrics.face*.apex", "libcamera2ndk_vendor.so", "libQSEEComAPI.so",
-            "libadsprpc.so", "vendor.samsung.hardware.biometrics.face*.rc", "faceta*"]
+            "libadsprpc.so", "vendor.samsung.hardware.biometrics.face*.rc", "faceta*",
+            "sec_fr*", "authhat*", "haventkn*", "qkm*", "skm*", "keymaster*"]
 FACE_TEXT = re.compile(rb"biometrics[./]face|vendor[.]face_hal|libFaceService|faceta|secfr", re.I)
 
 
@@ -47,7 +48,7 @@ def collect(mount, role, output):
             metadata = source.lstat()
             report["scannedEntries"] += 1
             hardware = "/bin/hw/" in low
-            name_match = any(fnmatch.fnmatchcase(filename, pattern) for pattern in PATTERNS)
+            name_match = any(fnmatch.fnmatchcase(filename.lower(), pattern.lower()) for pattern in PATTERNS)
             interesting = name_match or ("/bin/" in low and any(word in low for word in ("face", "biometric")))
             if hardware:
                 report["hardwareExecutables"].append({"path": relative.as_posix(), "mode": oct(metadata.st_mode), "bytes": metadata.st_size})

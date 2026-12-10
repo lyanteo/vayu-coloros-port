@@ -9,6 +9,7 @@ from collect_face import collect
 from inspect_face import AuditError, boot_fragments, inspect_ramdisk
 from inspect_face import filesystem_entries
 from report_source import summarize
+import report_source
 from test_inspect_face import cpio
 import gzip
 import struct
@@ -26,6 +27,13 @@ def boot_image(ramdisk, kernel=b"kernel", version=3):
 
 
 class SourceTests(unittest.TestCase):
+    @staticmethod
+    def mark_vendor_scan_rooted(output):
+        path = output / "source-vendor.json"
+        report = json.loads(path.read_text())
+        report["inspectionEuid"] = 0
+        path.write_text(json.dumps(report))
+
     def test_unreadable_directories_make_collection_incomplete(self):
         def unreadable(_root, *, followlinks, onerror):
             onerror(PermissionError(13, "Permission denied", "/image/bin/hw"))
@@ -63,7 +71,9 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(len(report["serviceTargets"]), 1)
             self.assertTrue((output / "vendor/etc/vintf/manifest.xml").is_file())
             self.assertFalse((output / "vendor/bin/hw/vendor.samsung.hardware.biometrics.face@3.0-service").exists())
-            summary = summarize(output, output)
+            self.mark_vendor_scan_rooted(output)
+            with patch("report_source.os.geteuid", return_value=0):
+                summary = summarize(output, output)
             self.assertIsNone(summary["serviceTargets"][0]["retainedRegularFile"])
             self.assertEqual(summary["serviceTargets"][0]["symlink"]["target"], "/apex/face/bin/service")
             self.assertFalse(summary["readyToInstall"])
@@ -75,11 +85,53 @@ class SourceTests(unittest.TestCase):
             (mount / "etc/init").mkdir(parents=True)
             (mount / "etc/init/face.rc").write_text("service vendor.face_hal /vendor/bin/hw/face-service\n")
             collect(mount, "vendor", output)
-            summary = summarize(output, output)
+            self.mark_vendor_scan_rooted(output)
+            with patch("report_source.os.geteuid", return_value=0):
+                summary = summarize(output, output)
             target = summary["serviceTargets"][0]
             self.assertIsNone(target["retainedRegularFile"])
             self.assertIsNone(target["symlink"])
             self.assertFalse(summary["runtimeTested"])
+
+    def test_service_target_elf_and_auth_assets_are_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            mount, output = root / "mount", root / "out"
+            service = mount / "bin/hw/vendor.samsung.hardware.biometrics.face@3.0-service"
+            service.parent.mkdir(parents=True)
+            service.write_bytes(b"ELF fixture")
+            (mount / "etc/init").mkdir(parents=True)
+            (mount / "etc/init/face.rc").write_text(
+                "service vendor.face_hal /vendor/bin/hw/vendor.samsung.hardware.biometrics.face@3.0-service\n")
+            (mount / "etc/ta").mkdir(parents=True)
+            (mount / "etc/ta/faceta").write_bytes(b"TA fixture")
+            collect(mount, "vendor", output)
+            self.mark_vendor_scan_rooted(output)
+            elf = {"class": 64, "machine": 183,
+                   "needed": ["libQSEEComAPI.so", "libsecfr_engine.so"],
+                   "soname": [], "imports": [], "exports": []}
+            with patch("report_source.os.geteuid", return_value=0), \
+                 patch.object(report_source, "inspect_elf", return_value=elf):
+                report = summarize(output, output)
+            result = report["serviceTargets"][0]
+            self.assertEqual(result["elf"]["machine"], 183)
+            self.assertEqual(result["bundlePath"], "vendor/bin/hw/vendor.samsung.hardware.biometrics.face@3.0-service")
+            self.assertEqual(result["dependencies"][0]["name"], "libQSEEComAPI.so")
+            self.assertEqual([item["path"] for item in report["authAssets"]], ["vendor/etc/ta/faceta"])
+            self.assertFalse(report["readyToInstall"])
+
+    def test_vendor_report_rejects_unprivileged_partition_scan(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            mount, output = root / "mount", root / "out"
+            collect(mount, "vendor", output)
+            report_path = output / "source-vendor.json"
+            data = json.loads(report_path.read_text())
+            data["inspectionEuid"] = 1000
+            report_path.write_text(json.dumps(data))
+            with patch("report_source.os.geteuid", return_value=0):
+                with self.assertRaises(ValueError):
+                    summarize(output, output)
 
     def test_directory_links_never_read_host_files(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -101,6 +153,17 @@ class SourceTests(unittest.TestCase):
             (mount / "system/etc/ta/faceta").write_bytes(b"trustlet")
             report = collect(mount, "system", output)
             self.assertEqual(report["files"][0]["path"], "system/etc/ta/faceta")
+
+    def test_secure_firmware_names_are_case_insensitive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            mount, output = root / "mount", root / "out"
+            (mount / "firmware/image").mkdir(parents=True)
+            for name in ("sec_fr.mbn", "AUTHHAT.MDT", "HaveNTKN.MDT", "qkm.mbn", "unrelated.mbn"):
+                (mount / "firmware/image" / name).write_bytes(name.encode())
+            report = collect(mount, "vendor_dlkm", output)
+            self.assertEqual({Path(item["path"]).name for item in report["files"]},
+                             {"sec_fr.mbn", "AUTHHAT.MDT", "HaveNTKN.MDT", "qkm.mbn"})
 
     def test_boot_v3_v4_kernel_alignment_and_extraction(self):
         payload = gzip.compress(cpio([("vendor/bin/hw/face-service", b"ELF", stat.S_IFREG | 0o755)]))

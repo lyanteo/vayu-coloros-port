@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/face-source-cache
-          key: samsung-face-inputs-v4-${{ inputs.source_tag }}-${{ inputs.source_ref }}
+          key: samsung-face-inputs-v6-${{ inputs.source_tag }}-${{ inputs.source_ref }}
 
       - name: Install offline inspection tools
         run: |
@@ -91,7 +91,7 @@ jobs:
           cleanup = 'rm -rf "$OUT/tmp"'
           if text.count(deletion) != 1 or text.count(cleanup) != 1:
               raise SystemExit('Pinned unpack script does not match expected operations')
-          text = text.replace(deletion, '# Retain images for offline Face inspection', 1)
+          text = text.replace(deletion, '# Retain images for offline Face inspection, including firmware partitions', 1)
           preserve = 'test -s "$OUT/tmp/vendor_boot.img"\ntest -s "$OUT/tmp/boot.img"\nmkdir -p "$OUT/vendor_boot_input"\ncp "$OUT/tmp/vendor_boot.img" "$OUT/tmp/boot.img" "$OUT/vendor_boot_input/"\n'
           output.write_text(text.replace(cleanup, preserve + cleanup, 1))
           PY
@@ -108,6 +108,9 @@ jobs:
             image_name=$(basename "$image" .img)
             case "$image_name" in
               system_ext|system_ext_*) root=system_ext ;;
+              vendor_dlkm|vendor_dlkm_*) root=vendor_dlkm ;;
+              odm_dlkm|odm_dlkm_*) root=odm_dlkm ;;
+              system_dlkm|system_dlkm_*) root=system_dlkm ;;
               vendor|vendor_*) root=vendor ;;
               system|system_*) root=system ;;
               product|product_*) root=product ;;
@@ -148,7 +151,7 @@ jobs:
       - name: Report source links and init executable targets
         run: |
           set -euo pipefail
-          python3 scripts/face-hal/report_source.py "$RUNNER_TEMP/face-source-cache" "$RUNNER_TEMP/out"
+          sudo python3 scripts/face-hal/report_source.py "$RUNNER_TEMP/face-source-cache" "$RUNNER_TEMP/out"
 
       - name: Package small reports and service files
         run: |

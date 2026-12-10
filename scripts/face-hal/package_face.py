@@ -30,8 +30,14 @@ def bundle(name, root, files):
 
 
 reports = list(output.glob("face-*-audit.json"))
-bundles = [bundle("face-service-audit.zip", output, [*reports, *(output / "apex-files").rglob("*"), *(output / "ramdisk-files").rglob("*")]),
-           bundle("face-native-inputs.zip", source, [*source.glob("source-*.json"), *(path for role in ("vendor", "system", "system_ext", "odm", "product") for path in (source / role).rglob("*"))]),
+source_report = json.loads((output / "face-source-audit.json").read_text())
+service_files = [source / item["path"] for role in source_report.get("roles", [])
+                 for item in role.get("files", [])
+                 if role.get("role") in ("vendor", "vendor_dlkm", "odm", "odm_dlkm")]
+service_files.extend(source / item["bundlePath"] for item in source_report.get("serviceTargets", [])
+                     if item.get("bundlePath"))
+bundles = [bundle("face-service-audit.zip", output, [*reports, *(output / "apex-files").rglob("*"), *(output / "ramdisk-files").rglob("*"), *service_files]),
+           bundle("face-native-inputs.zip", source, [*source.glob("source-*.json"), *(path for role in ("vendor", "vendor_dlkm", "system", "system_ext", "system_dlkm", "odm", "odm_dlkm", "product") for path in (source / role).rglob("*"))]),
            bundle("face-hal-reports.zip", output, reports)]
 checksums = workspace / "face-audit-SHA256SUMS.txt"
 checksums.write_text("".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in bundles))
