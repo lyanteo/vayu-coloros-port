@@ -112,11 +112,17 @@ jobs:
               report.write_text("\n".join(lines) + "\n")
               print(report.read_text(), end="")
               raise SystemExit(0)
+          # vendor_boot_img_hdr_v3/v4: header_size is at byte offset 2096.
           version, page_size, ramdisk_size = struct.unpack_from("<III", raw, 8)
-          header_size = struct.unpack_from("<I", raw, 2112)[0]
+          header_size = struct.unpack_from("<I", raw, 2096)[0]
+          if page_size == 0 or header_size < 2096 or header_size > len(raw):
+              raise RuntimeError(f"invalid vendor boot header: version={version} page_size={page_size} header_size={header_size} bytes={len(raw)}")
           start = (header_size + page_size - 1) // page_size * page_size
-          compressed = raw[start:start + ramdisk_size]
-          lines.append(f"header_version={version} page_size={page_size} ramdisk_size={ramdisk_size} start={start}")
+          end = start + ramdisk_size
+          if end > len(raw):
+              raise RuntimeError(f"vendor ramdisk exceeds image: start={start} size={ramdisk_size} bytes={len(raw)}")
+          compressed = raw[start:end]
+          lines.append(f"header_version={version} page_size={page_size} ramdisk_size={ramdisk_size} header_size={header_size} start={start}")
 
           def decode(data):
               if data.startswith((b"070701", b"070702")):
