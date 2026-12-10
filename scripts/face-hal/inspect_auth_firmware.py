@@ -121,6 +121,13 @@ class SplitRanges(io.RawIOBase):
 
 
 def image_inventory(image):
+    original = image
+    with image.open("rb") as source:
+        sparse = source.read(4) == b"\x3a\xff\x26\xed"
+    if sparse:
+        decoded = image.with_name(image.name + ".raw")
+        subprocess.run(["simg2img", str(image), str(decoded)], capture_output=True, check=True)
+        image = decoded
     result = subprocess.run(["7z", "l", "-slt", str(image)], capture_output=True, text=True, check=True)
     if "----------\n" not in result.stdout:
         raise ValueError("Firmware filesystem listing is incomplete")
@@ -145,7 +152,8 @@ def image_inventory(image):
             raise ValueError("Selected firmware file size mismatch")
         matches.append({"path": name, "bytes": size, "sha256": hashlib.sha256(payload).hexdigest(),
                         "publicCertificates": certificate_metadata(payload)})
-    return {"image": image.name, "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+    return {"image": original.name, "androidSparseConverted": sparse,
+            "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
             "complete": True, "scannedEntries": len(entries),
             "paths": [entry["Path"] for entry in entries], "matches": matches}
 
@@ -176,7 +184,19 @@ def scan_tar(archive, member, role, workspace):
                     image = decoded
                 if image.stat().st_size > 512 * 1024 * 1024:
                     raise ValueError("Decoded firmware filesystem exceeds budget")
-                report["images"].append(image_inventory(image))
+                try:
+                    inventory = image_inventory(image)
+                except (subprocess.CalledProcessError, ValueError) as error:
+                    with image.open("rb") as content:
+                        header = content.read(128)
+                    inventory = {"image": image.name, "complete": False, "matches": [],
+                                 "error": str(error), "headerHex": header.hex(), "bytes": image.stat().st_size}
+                    if isinstance(error, subprocess.CalledProcessError):
+                        for field in ("stdout", "stderr"):
+                            value = getattr(error, field, None)
+                            if value:
+                                inventory[field] = (value.decode("utf8", "replace") if isinstance(value, bytes) else value)[-2048:]
+                report["images"].append(inventory)
         # Tar ends before the ZIP member's MD5 trailer. Drain it to check ZIP CRC.
         while stream.read(1024 * 1024):
             pass
@@ -198,8 +218,9 @@ def inspect(parts, workspace, fetch=http_range, block_size=4 * 1024 * 1024):
             report["archives"].append(scan_tar(archive, members[0], role, workspace))
     if not any(entry["images"] for entry in report["archives"]):
         raise ValueError("No firmware filesystem was inspected")
+    complete = all(image.get("complete") is True for source in report["archives"] for image in source["images"])
     report.update(transferredBytes=reader.transferred, fullFirmwareBytes=reader.length,
-                  inspectionComplete=True)
+                  inspectionComplete=complete)
     return report
 
 
@@ -223,7 +244,9 @@ if __name__ == "__main__":
                   sourceParts=[{key: part.get(key) for key in ("name", "size", "digest")} for part in parts])
     options.workspace.mkdir(parents=True, exist_ok=True)
     (options.workspace / "face-auth-audit.json").write_text(json.dumps(report, indent=2) + "\n")
-    print("Firmware inspection complete; transferred", report["transferredBytes"], "bytes")
+    print("Firmware inspection complete:", report["inspectionComplete"], "; transferred", report["transferredBytes"], "bytes")
     for source in report["archives"]:
         for image in source["images"]:
-            print(source["role"], image["image"], "entries", image["scannedEntries"], "auth files", len(image["matches"]))
+            print(source["role"], image["image"], "entries", image.get("scannedEntries"), "auth files", len(image["matches"]))
+    if not report["inspectionComplete"]:
+        raise SystemExit("Firmware filesystem inspection incomplete; read retained report")

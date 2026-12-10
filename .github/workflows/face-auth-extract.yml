@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq lz4 p7zip-full
+          sudo apt-get install -y -qq lz4 p7zip-full android-sdk-libsparse-utils
       - name: Inspect only BL and CP ZIP members on runner
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,8 +32,9 @@ jobs:
           set -euo pipefail
           python3 scripts/face-hal/inspect_auth_firmware.py --tag sumber-sam-SM-G990B-G990BXXSLIZH2 --workspace "$RUNNER_TEMP/face-auth"
       - name: Retain small authentication firmware evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: face-auth-audit-reports
           path: ${{ runner.temp }}/face-auth/face-auth-audit.json
-          if-no-files-found: error
+          if-no-files-found: warn

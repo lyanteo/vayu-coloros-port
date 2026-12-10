@@ -77,6 +77,21 @@ class FirmwareTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     image_inventory(image)
 
+    def test_android_sparse_image_is_converted_before_filesystem_inspection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            image = Path(temporary) / "NON-HLOS.bin"
+            image.write_bytes(b"\x3a\xff\x26\xed" + b"sparse fixture")
+            def run(command, **kwargs):
+                if command[0] == "simg2img":
+                    Path(command[-1]).write_bytes(b"raw filesystem fixture")
+                    return MagicMock()
+                self.assertEqual(command[-1], str(image) + ".raw")
+                return MagicMock(stdout="----------\nPath = image\nFolder = +\n\n")
+            with patch("inspect_auth_firmware.subprocess.run", side_effect=run):
+                report = image_inventory(image)
+            self.assertTrue(report["androidSparseConverted"])
+            self.assertTrue(report["complete"])
+
     def test_skips_large_ap_and_verifies_selected_archive_crcs(self):
         def donor(name, payload):
             target = io.BytesIO()
@@ -98,6 +113,12 @@ class FirmwareTests(unittest.TestCase):
             report = inspect(parts, Path(temporary), lambda p, a, b: p["data"][a:b + 1], block_size=65536)
             self.assertEqual(inventory.call_count, 1)
             self.assertEqual((Path(temporary) / "CP/modem.bin").read_bytes(), b"modem filesystem fixture")
+        with tempfile.TemporaryDirectory() as temporary, patch("inspect_auth_firmware.image_inventory", side_effect=ValueError("Unsupported format")):
+            incomplete = inspect(parts, Path(temporary), lambda p, a, b: p["data"][a:b + 1], block_size=65536)
+            self.assertFalse(incomplete["inspectionComplete"])
+            self.assertTrue(incomplete["archives"][1]["zipCRCVerified"])
+            self.assertIn("headerHex", incomplete["archives"][1]["images"][0])
+            self.assertFalse(incomplete["readyToInstall"])
         self.assertEqual([item["role"] for item in report["archives"]], ["BL", "CP"])
         self.assertTrue(all(item["zipCRCVerified"] for item in report["archives"]))
         self.assertLess(report["transferredBytes"], 512 * 1024)
