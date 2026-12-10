@@ -5,6 +5,7 @@ Reads ELF metadata only. It never loads a donor library, opens a driver, or
 changes the running phone. Matching symbols are necessary, not sufficient.
 """
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -33,13 +34,12 @@ def vendor_config(raw):
     return config
 
 
-def main():
-    config_path = Path("/linkerconfig/ld.config.txt")
+def main(donor=DONOR, service=None, output=OUTPUT, config_path=Path("/linkerconfig/ld.config.txt")):
     raw = config_path.read_text()
     config = vendor_config(raw)
 
     supplied = {}
-    for path in (DONOR / "vendor/lib64").glob("*"):
+    for path in (donor / "vendor/lib64").glob("*"):
         if path.is_file() and (path.name.startswith(("libFaceService", "libsecfr_", "vendor.samsung.hardware.biometrics.face")) or path.name == "cdsp_face.so"):
             supplied["/vendor/lib64/" + path.name] = path
 
@@ -96,10 +96,14 @@ def main():
                 record["dependencies"].append(visit(provider))
         return key
 
+    entry_points = []
+    if service is not None:
+        entry_points.append(visit(("default", "/vendor/bin/hw/" + service.name,
+                                   service, "offline-donor-service")))
     root = resolve("libFaceService.so", "default")
     if root is None:
         raise ValueError("Donor Face service library unavailable")
-    visit(root)
+    entry_points.append(visit(root))
     # Collect exact/versioned export names. Unversioned imports may bind to a
     # default (@@) export; non-default (@) versions require the same version.
     exports = set()
@@ -111,26 +115,34 @@ def main():
                 exports.add(name.split("@@", 1)[0])
     unmatched = []
     for key, record in objects.items():
-        if record["origin"] != "offline-donor-scenario":
+        if not record["origin"].startswith("offline-donor-"):
             continue
         for symbol in record["elf"]["imports"]:
             if symbol["binding"] == "GLOBAL" and symbol["name"] not in exports:
                 unmatched.append({"consumer": key, "symbol": symbol["name"]})
     report = {
-        "scope": "offline-donor-library-scenario-with-current-vendor-namespace-config",
+        "scope": "offline-donor-scenario-with-current-vendor-namespace-config",
         "configSource": str(config_path), "configSha256": hashlib.sha256(raw.encode()).hexdigest(),
         "namespaceSettings": config, "scenarioOverrides": {key: str(value) for key, value in supplied.items()},
+        "entryPoints": entry_points, "serviceExecutable": str(service) if service is not None else None,
         "objects": objects, "missingLibraries": missing, "unmatchedStrongImports": unmatched,
         "inaccessiblePaths": sorted(inaccessible), "runtimeTested": False, "readyToInstall": False,
-        "limitations": ["No service executable has been supplied in this scenario.",
+        "limitations": ["Service executable included as an offline entry point." if service is not None
+                         else "No service executable has been supplied in this scenario.",
                         "Matching export names and versions do not prove C++ ABI, linker lookup order, camera, DSP or TEE compatibility.",
                         "Unmatched strong imports have no matching export in this dependency graph; no library was loaded."],
     }
-    OUTPUT.write_text(json.dumps(report, indent=2) + "\n")
+    output.write_text(json.dumps(report, indent=2) + "\n")
     print("Read-only graph:", len(objects), "objects;", len(missing), "missing libraries;", len(unmatched), "unmatched strong imports")
     print("Missing libraries:", json.dumps(missing))
     print("Unmatched donor imports:", json.dumps(unmatched))
+    return report
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--donor", type=Path, default=DONOR)
+    parser.add_argument("--service", type=Path)
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    options = parser.parse_args()
+    main(options.donor, options.service, options.output)
