@@ -79,12 +79,89 @@ jobs:
           ]
           if len(kept) == len(lines):
               raise SystemExit("vendor-image deletion line was not found")
-          output.write_text("".join(kept))
+          text = "".join(kept)
+          preserve = 'mkdir -p "$OUT/vendor_boot_input"; cp -f "$OUT/tmp/vendor_boot.img" "$OUT/vendor_boot_input/vendor_boot.img" 2>/dev/null || true\n'
+          if 'vendor_boot_input' not in text:
+              text = text.replace('rm -rf "$OUT/tmp"\n', preserve + 'rm -rf "$OUT/tmp"\n', 1)
+          output.write_text(text)
           PY
           chmod +x "$RUNNER_TEMP/sam_unpack_keep.sh"
           TOOLS="$HOME/tools" "$RUNNER_TEMP/sam_unpack_keep.sh" \
             "$RUNNER_TEMP/sam/fw.zip" "$RUNNER_TEMP/work/sam"
           find "$RUNNER_TEMP/work/sam/img" -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
+
+      - name: Inspect vendor_boot ramdisk for Face service
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/vendor-ramdisk"
+          python3 - "$RUNNER_TEMP/work/sam/vendor_boot_input/vendor_boot.img" "$RUNNER_TEMP/out" <<'PY'
+          import pathlib, struct, subprocess, sys, tempfile
+
+          image, output = map(pathlib.Path, sys.argv[1:])
+          report = output / "vendor-ramdisk-audit.txt"
+          lines = []
+          if not image.is_file():
+              lines.append("vendor_boot.img not preserved")
+              report.write_text("\n".join(lines) + "\n")
+              print(report.read_text(), end="")
+              raise SystemExit(0)
+
+          raw = image.read_bytes()
+          if raw[:8] != b"VNDRBOOT":
+              lines.append("not a vendor boot image: " + raw[:8].hex())
+              report.write_text("\n".join(lines) + "\n")
+              print(report.read_text(), end="")
+              raise SystemExit(0)
+          version, page_size, ramdisk_size = struct.unpack_from("<III", raw, 8)
+          header_size = struct.unpack_from("<I", raw, 2112)[0]
+          start = (header_size + page_size - 1) // page_size * page_size
+          compressed = raw[start:start + ramdisk_size]
+          lines.append(f"header_version={version} page_size={page_size} ramdisk_size={ramdisk_size} start={start}")
+
+          def decode(data):
+              if data.startswith((b"070701", b"070702")):
+                  return data
+              suffix = ".blob"
+              if data[:2] == b"\x1f\x8b": tool = ["gzip", "-d", "-c"]
+              elif data[:4] == b"\x04\x22\x4d\x18": tool = ["lz4", "-d", "-c"]
+              elif data[:4] == b"(\xb5/\xfd": tool = ["zstd", "-d", "-c"]
+              elif data[:6] == b"\xfd7zXZ\x00": tool = ["xz", "-d", "-c"]
+              else: raise RuntimeError("unknown vendor ramdisk compression")
+              with tempfile.NamedTemporaryFile(suffix=suffix) as src:
+                  src.write(data); src.flush()
+                  result = subprocess.run(tool + [src.name], check=True, capture_output=True)
+              return result.stdout
+
+          cpio = decode(compressed)
+          pos = 0
+          selected = []
+          while pos + 110 <= len(cpio):
+              if cpio[pos:pos + 6] not in (b"070701", b"070702"):
+                  raise RuntimeError(f"invalid cpio header at {pos}")
+              fields = [int(cpio[pos + 6 + i * 8:pos + 14 + i * 8], 16) for i in range(13)]
+              size, namesize = fields[6], fields[11]
+              name_start = pos + 110
+              name_end = name_start + namesize
+              name = cpio[name_start:name_end - 1].decode("utf-8", "replace")
+              data_start = (name_end + 3) & ~3
+              data_end = data_start + size
+              if name == "TRAILER!!!": break
+              low = name.lower()
+              interesting = ("/bin/" in low and ("face" in low or "biometric" in low)) or ("/etc/init/" in low and ("face" in low or "biometric" in low))
+              if interesting:
+                  selected.append((name, cpio[data_start:data_end]))
+              pos = (data_end + 3) & ~3
+
+          for name, data in selected:
+              lines.append(f"RAMDISK {name} {len(data)} bytes")
+              target = output / "vendor_boot" / "ramdisk" / name.lstrip("/")
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_bytes(data)
+          if not selected:
+              lines.append("RAMDISK no Face/biometric path found")
+          report.write_text("\n".join(lines) + "\n")
+          print(report.read_text(), end="")
+          PY
 
       - name: Collect Face HAL and service candidates
         run: |
