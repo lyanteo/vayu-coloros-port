@@ -91,13 +91,36 @@ Other sparse-file offsets contain placeholders, not source bytes. The full
 source digest was verified on the runner; the complete library is not
 independently rehashed on the phone.
 
+## Current framework route without an authentication token
+
+Read-only disassembly of the running phone's `services.jar` establishes a more
+specific integration route. `HidlToAidlCallbackConverter.onAuthenticated`
+requires a positive face ID for success and forwards a token vector with at
+most one byte as a null HAT. `AidlResponseHandler` converts null to an empty
+byte vector. `AuthenticationClient` skips `addAuthToken` for that length and
+can continue to the listener-success callback. This corrects the assumption
+that a TEE-generated authentication HAT is mandatory for every success path.
+It does not prove end-to-end keyguard behavior or permit inventing a match.
+
+The current static manufacturing feature is `jdm`. The actual framework bytecode
+derives `FEATURE_JDM_HAL` from that value. When true, service discovery selects
+Samsung Face 2.0 and callback setup uses `sehSetCallback`; the other branch uses
+Face 3.0 and `sehSetCallbackEx`. This is branch selection, not automatic fallback
+from a missing 3.0 service. The running Java field was not queried.
+
+Enrollment remains distinct: the actual adapter serializes a credential HAT
+and passes 69 bytes to the HAL. The optional authentication-token path does not
+establish how a software service should validate enrollment authorization.
+The phone files and security settings were not changed.
+
 ## Remaining repair work
 
 A working implementation still needs verified parameter/result types, safe
 buffer and template handling, per-user identity mapping, enrollment
-authorization and a compatible Samsung Face 2.0/3.0 service. Legitimate hardware
-auth-token integration has not been established for this algorithm. None of
-these requirements may be replaced by fabricated matches or tokens.
+authorization and a compatible Samsung Face 2.0 service for the inspected
+configuration. Authentication can be investigated using the existing null-HAT
+framework path. Enrollment authorization still needs an established mechanism.
+None of these requirements may be replaced by fabricated matches or tokens.
 
 The current phone also lacks the Samsung executable, init definition and Face
 VINTF declaration found necessary by the startup audit. No candidate was
