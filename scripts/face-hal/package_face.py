@@ -31,7 +31,7 @@ def bundle(name, root, files):
 
 reports = list(output.glob("face-*-audit.json"))
 bundles = [bundle("face-service-audit.zip", output, [*reports, *(output / "apex-files").rglob("*"), *(output / "ramdisk-files").rglob("*")]),
-           bundle("face-native-inputs.zip", source, [*source.glob("source-*.json"), *(source / "vendor").rglob("*"), *(source / "system").rglob("*")]),
+           bundle("face-native-inputs.zip", source, [*source.glob("source-*.json"), *(path for role in ("vendor", "system", "system_ext", "odm", "product") for path in (source / role).rglob("*"))]),
            bundle("face-hal-reports.zip", output, reports)]
 checksums = workspace / "face-audit-SHA256SUMS.txt"
 checksums.write_text("".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in bundles))

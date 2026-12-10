@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/face-source-cache
-          key: samsung-face-inputs-v2-${{ inputs.source_tag }}-${{ inputs.source_ref }}
+          key: samsung-face-inputs-v3-${{ inputs.source_tag }}-${{ inputs.source_ref }}
 
       - name: Install offline inspection tools
         run: |
@@ -92,13 +92,14 @@ jobs:
           if text.count(deletion) != 1 or text.count(cleanup) != 1:
               raise SystemExit('Pinned unpack script does not match expected operations')
           text = text.replace(deletion, '# Retain images for offline Face inspection', 1)
-          preserve = 'test -s "$OUT/tmp/vendor_boot.img"\nmkdir -p "$OUT/vendor_boot_input"\ncp "$OUT/tmp/vendor_boot.img" "$OUT/vendor_boot_input/vendor_boot.img"\n'
+          preserve = 'test -s "$OUT/tmp/vendor_boot.img"\ntest -s "$OUT/tmp/boot.img"\nmkdir -p "$OUT/vendor_boot_input"\ncp "$OUT/tmp/vendor_boot.img" "$OUT/tmp/boot.img" "$OUT/vendor_boot_input/"\n'
           output.write_text(text.replace(cleanup, preserve + cleanup, 1))
           PY
           bash -n "$RUNNER_TEMP/sam_unpack_keep.sh"
           TOOLS="$HOME/tools" bash "$RUNNER_TEMP/sam_unpack_keep.sh" "$RUNNER_TEMP/sam/fw.zip" "$RUNNER_TEMP/work/sam"
           mkdir -p "$RUNNER_TEMP/face-source-cache" "$RUNNER_TEMP/mnt"
           cp "$RUNNER_TEMP/work/sam/vendor_boot_input/vendor_boot.img" "$RUNNER_TEMP/face-source-cache/vendor_boot.img"
+          cp "$RUNNER_TEMP/work/sam/vendor_boot_input/boot.img" "$RUNNER_TEMP/face-source-cache/boot.img"
           cleanup_mount() {
             if mountpoint -q "$RUNNER_TEMP/mnt"; then sudo umount "$RUNNER_TEMP/mnt"; fi
           }
@@ -137,6 +138,17 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/face-hal/inspect_face.py ramdisk "$RUNNER_TEMP/face-source-cache/vendor_boot.img" "$RUNNER_TEMP/out"
+
+      - name: Inspect boot ramdisk without starting its services
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 scripts/face-hal/inspect_face.py boot "$RUNNER_TEMP/face-source-cache/boot.img" "$RUNNER_TEMP/out"
+
+      - name: Report source links and init executable targets
+        run: |
+          set -euo pipefail
+          python3 scripts/face-hal/report_source.py "$RUNNER_TEMP/face-source-cache" "$RUNNER_TEMP/out"
 
       - name: Package small reports and service files
         run: |

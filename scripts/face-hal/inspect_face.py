@@ -99,6 +99,26 @@ def decompress(data):
     return run.stdout
 
 
+def boot_fragments(raw):
+    if len(raw) < 44 or raw[:8] != b"ANDROID!":
+        raise AuditError("Missing or truncated boot header")
+    version = struct.unpack_from("<I", raw, 40)[0]
+    if version not in (3, 4):
+        raise AuditError(f"Unsupported boot version {version}")
+    minimum = 1580 if version == 3 else 1584
+    if len(raw) < minimum:
+        raise AuditError("Truncated boot header")
+    kernel, size, os_version, header_size = struct.unpack_from("<4I", raw, 8)
+    if header_size < minimum or header_size > 4096:
+        raise AuditError("Invalid boot header size")
+    start = 4096 + align(kernel, 4096)
+    if start + size > len(raw):
+        raise AuditError("Boot ramdisk exceeds image bounds")
+    report = {"container": "boot", "version": version, "pageSize": 4096,
+              "headerSize": header_size, "kernelBytes": kernel, "ramdiskBytes": size}
+    return report, [("boot-ramdisk", raw[start:start + size])] if size else []
+
+
 def cpio_entries(data):
     position, trailers = 0, 0
     while position < len(data):
@@ -136,7 +156,7 @@ def cpio_entries(data):
 
 def inspect_ramdisk(image, output):
     raw = image.read_bytes()
-    report, fragments = vendor_fragments(raw)
+    report, fragments = boot_fragments(raw) if raw.startswith(b"ANDROID!") else vendor_fragments(raw)
     report.update({"imageSha256": sha(raw), "files": [], "errors": [], "decodedFragments": 0})
     for fragment, compressed in fragments:
         try:
@@ -247,14 +267,14 @@ def inspect_apex(apex, output):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("kind", choices=("ramdisk", "apex"))
+    parser.add_argument("kind", choices=("ramdisk", "boot", "apex"))
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     report_path = args.output / f"face-{args.kind}-audit.json"
     try:
-        function = inspect_ramdisk if args.kind == "ramdisk" else inspect_apex
+        function = inspect_apex if args.kind == "apex" else inspect_ramdisk
         report = function(args.input, args.output)
     except Exception as error:
         report = {"inspectionComplete": False, "errors": [str(error)], "readyToInstall": False}
