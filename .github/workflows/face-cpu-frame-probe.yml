@@ -1,0 +1,42 @@
+name: Probe CPU detector with synthetic flat frames
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: samsung-face-cpu-flat-frame-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            native/face-cpu-probe
+            native/face-cpu-frame
+            native/face-cpu-frame-probe
+      - name: Test report interpretation with synthetic fixtures
+        run: python3 -m unittest discover -v -s native/face-cpu-frame-probe -p 'test_run_frame_probe.py'
+      - name: Install isolated ARM64 C++ toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+      - name: Probe two flat frames through the real detector
+        run: |
+          set -euo pipefail
+          python3 native/face-cpu-frame-probe/run_frame_probe.py --workspace "$RUNNER_TEMP/face-cpu-frame-probe"
+      - name: Retain only small frame evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: face-cpu-frame-probe-reports
+          path: ${{ runner.temp }}/face-cpu-frame-probe/face-cpu-frame-probe.json
+          if-no-files-found: warn

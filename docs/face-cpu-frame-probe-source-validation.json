@@ -1,0 +1,61 @@
+{
+  "passed": true,
+  "repository": "lyanteo/vayu-coloros-port",
+  "baseCommit": "ca11a1db918bcd8e134663403012311b9464c04e",
+  "scope": "local synthetic frame normalizer, guard allocator and report checks; actual detector not executed",
+  "pythonSyntheticTestsPassed": 4,
+  "syntheticCppSelfTestPassed": true,
+  "canaryCorruptionDetectionTested": true,
+  "androidNativeExecutionRefused": true,
+  "compiler": "clang++",
+  "cppFlags": [
+    "-std=c++17",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fsanitize=address,undefined",
+    "-fno-sanitize-recover=all",
+    "-fno-omit-frame-pointer"
+  ],
+  "pythonSourcesParsed": 3,
+  "workflowYamlParsed": true,
+  "workflowShellBlocksChecked": 3,
+  "embeddedPythonBlocks": 0,
+  "experimentalCallContract": true,
+  "supportedEngineApiVerified": false,
+  "nativeDonorExecutedLocally": false,
+  "detectorExecutedOnRunner": false,
+  "newDispatchAuthorized": false,
+  "newDispatches": 0,
+  "cameraOpened": false,
+  "biometricDataUsed": false,
+  "readyToInstall": false,
+  "runtimeTested": false,
+  "priorInitializerRun": 48619137579,
+  "priorInitializerSucceeded": true,
+  "publicationSourceSha256": {
+    "cpu-frame-probe/frame_probe.cpp": "ac845c55affd299425e8a255917e7acc2f457e3b198e42aed5c7ed4394e153ca",
+    "cpu-frame-probe/run_frame_probe.py": "9dc560f178507dc12834b7acc80da0368fd0c1015100b03ab68270ac573eb391",
+    "cpu-frame-probe/test_run_frame_probe.py": "39ae18e16499f0baed3d2e05d66892ddefea599a2036b8e04c216c87553ed2fe",
+    "cpu-frame-probe/README.md": "1fd7321a0e525a68664d97a903cc74a50c5d4a3a0b3c4ca814ed500c47f2b734",
+    "face-cpu-frame-probe.yml": "b96100566da04b51374c3a5dad8723bc8e68a11d4a50ae956ce128a895bcc884"
+  },
+  "reusedLocalSourceSha256": {
+    "cpu-frame/nv21_frame.h": "c4448e35d1f0cf0cae25f364adde8a86216eaf8b61951901aff3a2537b953dfb",
+    "cpu-frame/nv21_frame.cpp": "7e8b5ee049d4c3a016a194aa7b00549576ad49bc21eb206ec507921ec0d5ff68",
+    "cpu-frame/secfr_image_input.h": "df572360d748d8da84da25260ac0af61b2afb6e25e17168405dd56b566ae2b61",
+    "cpu-frame/secfr_image_input.cpp": "e2580734b2fe928894dbaaf355d40a1cd0e88b137200c7ae3244a4b78656268a",
+    "cpu-probe/compat.c": "3445c98d94a3add45c5874ae4edef7c832f6ac45c90b85e9ae74997bad89a4f0",
+    "cpu-probe/compat.map": "1cee2b0380bf930687d4d68a9a974f1d924a535e6b104b17572803cbf603348c",
+    "cpu-probe/run_probe.py": "3bbee5d7cb2e7534c3fc83d9c92b07a5b45f74e6dc849a37e52bf00f02d6af50"
+  },
+  "reusedRemoteSources": {
+    "native/face-cpu-frame/nv21_frame.h": "cpu-frame/nv21_frame.h",
+    "native/face-cpu-frame/nv21_frame.cpp": "cpu-frame/nv21_frame.cpp",
+    "native/face-cpu-frame/secfr_image_input.h": "cpu-frame/secfr_image_input.h",
+    "native/face-cpu-frame/secfr_image_input.cpp": "cpu-frame/secfr_image_input.cpp",
+    "native/face-cpu-probe/compat.c": "cpu-probe/compat.c",
+    "native/face-cpu-probe/compat.map": "cpu-probe/compat.map",
+    "native/face-cpu-probe/run_probe.py": "cpu-probe/run_probe.py"
+  }
+}
