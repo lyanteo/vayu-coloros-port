@@ -113,7 +113,9 @@ jobs:
               print(report.read_text(), end="")
               raise SystemExit(0)
           # vendor_boot_img_hdr_v3/v4: header_size is at byte offset 2096.
-          version, page_size, ramdisk_size = struct.unpack_from("<III", raw, 8)
+          version, page_size = struct.unpack_from("<II", raw, 8)
+          # vendor_ramdisk_size is at offset 24; offset 16 is kernel_addr.
+          ramdisk_size = struct.unpack_from("<I", raw, 24)[0]
           header_size = struct.unpack_from("<I", raw, 2096)[0]
           if page_size == 0 or header_size < 2096 or header_size > len(raw):
               raise RuntimeError(f"invalid vendor boot header: version={version} page_size={page_size} header_size={header_size} bytes={len(raw)}")
