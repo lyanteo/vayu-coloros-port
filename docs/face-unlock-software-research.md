@@ -152,6 +152,39 @@ Camera orientation and engine-session geometry therefore need explicit handling.
 Liveness uses global history and several score/edge checks; preserving validated
 defaults remains necessary. No thresholds or liveness settings were changed.
 
+## Enrollment route and standalone credential guard
+
+Read-only selection of 22 further method bodies from the current `services.jar`
+retained 120,834 bytes without copying the archive. `LockSettingsService` resolves
+a cached password handle, and `SyntheticPasswordManager.verifyChallengeInternal`
+passes the requested challenge to Gatekeeper. Only a successful response carries
+the returned credential HAT. No credential handle, password, token or runtime
+state was queried. This proves a static credential-token route, while a CPU
+service still needs a trusted verifier for the submitted token.
+
+The current Face 2.0 proxy writes the standard Face 1.0 enrollment transaction
+with HAT bytes, a 75-second timeout and feature vector. Its challenge transaction
+writes 600 seconds. Those timeouts are hardcoded in the optimized Java proxy;
+the native interfaces retain the standard timeout parameters. The JDM
+authentication branch calls the standard `authenticate` transaction, with
+Samsung `sehSetCallback` used for callback registration. Detailed transaction
+numbers and token byte order are in
+[`face-enrollment-route-observations.json`](face-enrollment-route-observations.json).
+
+`native/face-cpu-enrollment` now implements a standalone challenge/credential
+guard. It validates the exact 69-byte mixed-endian layout, user/SID/challenge
+binding, expiry and revocation. Tickets bind work to a specific instance and
+generation so stale enrollment workers cannot authorize or cancel a newer
+operation. Synthetic tests passed with AddressSanitizer and UBSan.
+
+The only supplied production verifier always returns unavailable, so real
+enrollment remains denied. The accepting verifier is confined to unit tests.
+Token parsing is not MAC verification. The inspected public Keystore
+authorization interface has no generic `verifyAuthToken` method; `addAuthToken`
+and the restricted credstore token-retrieval API do not establish a usable
+verification backend. Neither service was called. The trusted verifier and
+per-user SID source remain unresolved.
+
 ## Remaining repair work
 
 A working implementation still needs verified parameter/result types, safe

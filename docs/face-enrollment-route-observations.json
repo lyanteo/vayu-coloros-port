@@ -1,0 +1,83 @@
+{
+  "scope": "static-current-phone-enrollment-and-face2-contract-with-offline-guard",
+  "frameworkSource": "/system/framework/services.jar",
+  "frameworkSha256": "ca198d99c552ff688ce32005a57e130558443e0d1df446a27a19cba90e7111fc",
+  "localEvidenceManifests": [
+    "evidence/current-framework/enrollment-route/manifest.json",
+    "evidence/current-framework/enrollment-details/manifest.json",
+    "evidence/current-framework/enrollment-final-details/manifest.json"
+  ],
+  "selectedMethodCount": 22,
+  "selectedMethodBytes": 120834,
+  "fullFrameworkCopiedOrUploaded": false,
+  "credentialGenerationRoute": [
+    {"method": "LockSettingsService.verifyGatekeeperPasswordHandle", "offsets": ["0x0", "0x8", "0x13", "0x24", "0x2c"], "observation": "Checks password-read permission, resolves a previously cached handle and rejects a missing handle. Passes the requested challenge, target user and cached value to SyntheticPasswordManager. Only bytecode was read; no cached values or credential handles were accessed."},
+    {"method": "SyntheticPasswordManager.verifyChallengeInternal", "offsets": ["0x8", "0x14", "0x19", "0x1d", "0x24", "0x28"], "observation": "Calls IGateKeeperService.verifyChallenge with the requested challenge. Only response code zero constructs a response containing the returned Gatekeeper HAT; retry/error branches remain separate. This establishes a static path for a real credential HAT, not a live test."},
+    {"method": "FaceService.FaceServiceWrapper.enroll", "offsets": ["0x4", "0x5a", "0x85", "0x88"], "observation": "Invokes enroll_enforcePermission, resolves the user/work-profile ID and schedules enrollment with supplied HAT bytes. The permission name and complete credential UI flow were not inferred from this method."},
+    {"method": "FaceEnrollClient.doEnroll and HidlToAidlSessionAdapter.enroll", "observation": "The byte-array HAT is converted to HardwareAuthToken and then serialized into the 69-byte HIDL token vector. This is transport, not cryptographic verification by the software matcher."},
+    {"method": "SemFaceServiceExImpl.daemonEnroll", "offsets": ["0xd", "0x13", "0x39", "0x75"], "observation": "The retained method rejects a zero challenge on its path and forwards a nonzero-challenge token to the session. A nonzero challenge is not proof of a valid MAC."}
+  ],
+  "packedCredentialToken": {
+    "bytes": 69,
+    "version": {"offset": 0, "bytes": 1, "value": 0},
+    "fields": [
+      {"name": "challenge", "offset": 1, "bytes": 8, "byteOrder": "little"},
+      {"name": "secureUserId", "offset": 9, "bytes": 8, "byteOrder": "little"},
+      {"name": "authenticatorId", "offset": 17, "bytes": 8, "byteOrder": "little"},
+      {"name": "authenticatorType", "offset": 25, "bytes": 4, "byteOrder": "big"},
+      {"name": "secureTimestampMs", "offset": 29, "bytes": 8, "byteOrder": "big"},
+      {"name": "mac", "offset": 37, "bytes": 32, "byteOrder": "opaque"}
+    ],
+    "evidence": "Actual HardwareAuthTokenUtils.toByteArray, toHardwareAuthToken, getLong and writeLong method bodies. The current phone is little endian. No real HAT was read or created.",
+    "limitation": "Correct structure, challenge or nonzero MAC does not authenticate a token. The secure user ID is distinct from Android user ID and must come from a trusted source."
+  },
+  "face2Transport": {
+    "baseDescriptor": "android.hardware.biometrics.face@1.0::IBiometricsFace",
+    "samsungDescriptor": "vendor.samsung.hardware.biometrics.face@2.0::ISehBiometricsFace",
+    "transactions": [
+      {"name": "setActiveUser", "code": 2, "descriptor": "base", "request": "int32 Android user ID, string storage path", "reply": "int32 status"},
+      {"name": "generateChallenge", "code": 3, "descriptor": "base", "request": "uint32 timeout 600 seconds", "reply": "OptionalUint64"},
+      {"name": "enroll", "code": 4, "descriptor": "base", "request": "byte-vector HAT, uint32 timeout 75 seconds, int32-vector features", "reply": "int32 status"},
+      {"name": "cancel", "code": 9, "descriptor": "base", "request": "none", "reply": "int32 status"},
+      {"name": "authenticate", "code": 12, "descriptor": "base", "request": "uint64 operationId", "reply": "int32 status"},
+      {"name": "sehSetCallback", "code": 15, "descriptor": "samsung", "request": "Samsung Face 2.0 callback binder", "reply": "OptionalUint64"},
+      {"name": "sehGetSecurityLevel", "code": 30, "descriptor": "samsung", "request": "none", "reply": "int32 status, int32 security-level enum"}
+    ],
+    "jdmAuthenticationPath": "The earlier FaceAuthenticationClient.semDoAuthenticate JDM branch uses HidlToAidlSessionAdapter.authenticate, which calls standard IBiometricsFace.authenticate. It does not require the extended sehAuthenticate call in that branch.",
+    "javaNativeSignatureExplanation": "The optimized Java methods omit timeout parameters from their call signatures but write 600/75 into the HIDL parcel. Actual native interface exports still take timeout arguments. This is not an established Java/native transport mismatch.",
+    "actualPhoneNativeInterfaces": [
+      {"path": "/system/lib64/android.hardware.biometrics.face@1.0.so", "bytes": 237416, "sha256": "dcfe1a45e38fa6d90556990fbf98f641233d456dc636a93add14386952907004"},
+      {"path": "/system/lib64/vendor.samsung.hardware.biometrics.face@2.0.so", "bytes": 244960, "sha256": "39cd776b4f2a88d38a8b61294d11e564c167a3759feb63e0e0e72326b367e83e"}
+    ],
+    "limitation": "Selected static methods and exported signatures only. No Binder service was opened, parcel sent, native library loaded or service implementation built. Security-level values and actual biometric classification remain unverified."
+  },
+  "verificationBackendFinding": {
+    "publicApiEvidence": "evidence/current-framework/enrollment-api-design.json",
+    "aospCommit": "3d45d0dd72a7bd563bf4afe713d5128d19700e18",
+    "observation": "The inspected public IKeystoreAuthorization AIDL has no generic verifyAuthToken entry point. addAuthToken accepts tokens from permitted authenticators, while getAuthTokensForCredStore is restricted and retrieves cached tokens. Neither operation is implemented here as a HAT validator.",
+    "currentPhoneImplementationOrPermissionsProven": false,
+    "productionCredentialVerifierImplemented": false
+  },
+  "offlineImplementation": {
+    "directory": "native/face-cpu-enrollment",
+    "component": "EnrollmentGate",
+    "completedBehavior": "Bounded mixed-endian token parsing; active user/SID and challenge binding; monotonic expiry; single-use challenge; tickets bound to instance/generation; stale-worker/cancellation rejection; synchronized user changes and revocation.",
+    "challengeLimitSeconds": 600,
+    "enrollmentLimitSeconds": 75,
+    "productionDefault": "UnavailableCredentialVerifier always denies enrollment. The accepting test verifier exists only in the synthetic test executable.",
+    "validation": "C++17, -Wall -Wextra -Werror, AddressSanitizer and UndefinedBehaviorSanitizer passed; source hashes recorded in local cpu-enrollment-validation.json.",
+    "limitation": "This is a credential guard, not a credential verification backend, face matcher, persistent identity map or HAL. It is not integrated with Android."
+  },
+  "nextImplementationWork": [
+    "Establish a legitimate trusted credential-verification backend and trusted per-user SID source",
+    "Complete algorithm templates/extraction/liveness contracts and stable identity mapping",
+    "Implement Samsung Face 2.0 service transport and camera acquisition",
+    "Validate genuine, impostor and spoof behavior before installation/runtime readiness"
+  ],
+  "phoneMutated": false,
+  "phoneServiceOpened": false,
+  "nativeDonorExecuted": false,
+  "realCredentialsOrBiometricDataUsed": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}
