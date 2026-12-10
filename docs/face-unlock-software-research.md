@@ -1,7 +1,7 @@
 # Samsung Face repair: offline software path research
 
-The current port still has no working Face HAL. This change supplies a bounded
-ELF reader and records why the existing donor engines cannot be substituted.
+The current port still has no working Face HAL. The research includes a bounded
+ELF reader, a tested input-normalization component and the observed engine contract.
 Installation and runtime readiness remain false.
 
 The source changes belong only to `lyanteo/vayu-coloros-port`. The investigation
@@ -112,6 +112,45 @@ Enrollment remains distinct: the actual adapter serializes a credential HAT
 and passes 69 bytes to the HAL. The optional authentication-token path does not
 establish how a software service should validate enrollment authorization.
 The phone files and security settings were not changed.
+
+## Frame normalization and additional API evidence
+
+The independent C++17 component in `native/face-cpu-frame` normalizes bounded
+Y/U/V views to owned NV21. Synthetic tests cover separate and shared chroma
+planes, row/pixel strides, minimal final-row capacity, rotation metadata,
+truncation and overflow. It passed `-Wall -Wextra -Werror` with AddressSanitizer
+and UndefinedBehaviorSanitizer. No camera, driver, service or donor code was
+opened or loaded. This component performs no face matching.
+
+An additional 27,444 bytes from the same immutable source supplied seven
+function bodies, dynamic relocations and selected public constants. All 22
+reused byte ranges passed SHA-256 checks. The new reference remains sparse and
+incomplete. It must never be loaded, executed or installed.
+
+`sec_face_verify` uses a pointer array for candidate templates and a shared
+global candidate count, supplied earlier by `sec_face_detect` through argument
+register `w4`. No upper bound was observed. A matched index is zero-based; the default
+zero on failure must not become a framework identity. Its observed outer return
+branches include 0 for match, 1 for invalid/empty input, 10 for nonmatch, 11 for
+an intermediate state, and 100 for incompatible templates or a latched block
+state. These observations are partial; a generic zero result from extraction,
+registration or liveness has different semantics.
+
+`SetEnrollDB` receives `(30, 448, 4, 320, 4)` during creation. Relocations identify
+the enrollment-size, feature-size and patch-count globals. Database slots use
+stride `0x5a900`; the `0x3000` staging packet is a separate buffer. Registration
+indexes an output lookup whose selected 13-element prefix ends at 100. Its full
+table/index bounds and the enrollment-completion contract remain unverified.
+The detailed static observations are in
+[`face-secfr-contract-observations.json`](face-secfr-contract-observations.json).
+
+The conversion's planar selector advances chroma rows by the full Y row stride,
+which differs from tightly packed I420. Normalization avoids depending on that
+path. Conversion at rotation zero also mirrors horizontally. The retained BGR
+allocation is created only when null, without an observed geometry-resize path.
+Camera orientation and engine-session geometry therefore need explicit handling.
+Liveness uses global history and several score/edge checks; preserving validated
+defaults remains necessary. No thresholds or liveness settings were changed.
 
 ## Remaining repair work
 

@@ -1,0 +1,94 @@
+{
+  "scope": "static-partial-api-contract-no-native-donor-execution",
+  "sourceRepository": "AndroidBlobs/vendor_samsung_r5q",
+  "gitBlobSha": "692b2161b469c5f55d5c050c6c6a6d745de1663f",
+  "fullSourceSha256FromRunner": "6a1a7ead4c38544ba7fd9c9043e6189f149fea472ee07a367e6405e297e5796c",
+  "evidence": {
+    "existingApiDisassembly": "evidence/alternative-r5q-algorithm/api-disassembly.txt",
+    "conversionDisassembly": "evidence/alternative-r5q-algorithm/conversion-template-disassembly.txt",
+    "additionalManifest": "evidence/alternative-r5q-algorithm/contract/contract-fragments.json",
+    "additionalDisassembly": "evidence/alternative-r5q-algorithm/contract/contract-disassembly.txt",
+    "selectedPublicConstants": "evidence/alternative-r5q-algorithm/contract/public-constants.json",
+    "additionalTransferredBytes": 27444,
+    "reusedRangesValidatedBySha256": 22,
+    "newFunctions": 7,
+    "fullFileVerifiedLocally": false,
+    "referenceIsIncompleteAndMustNeverRun": true
+  },
+  "verificationResults": {
+    "function": "sec_face_verify",
+    "observedBranches": [
+      {"value": 0, "meaning": "Observed comparison-match path; not sufficient alone to authorize a framework callback", "addresses": ["0x2a12d8", "0x2a1600", "0x2a1644", "0x2a164c", "0x2a176c"]},
+      {"value": 1, "meaning": "Invalid input or empty enrolled-feature path", "addresses": ["0x2a109c", "0x2a1154", "0x2a1548", "0x2a15fc"]},
+      {"value": 10, "meaning": "Observed nonmatch path", "addresses": ["0x2a1680", "0x2a168c", "0x2a1690"]},
+      {"value": 11, "meaning": "Intermediate comparison state; preserves state 4 for another processing stage", "addresses": ["0x2a1654", "0x2a165c", "0x2a1668"]},
+      {"value": 100, "meaning": "Includes incompatible template and latched engine-block state; never a match", "addresses": ["0x2a0a7c", "0x2a0a8c", "0x2a1198", "0x2a12a0", "0x2a16dc", "0x2a16ec"]}
+    ],
+    "candidateIndex": "Incoming x2 points to an int32 output. It is initially zero on the normal argument-valid path and is overwritten with the zero-based pointer-array index only on a match branch. A default zero is not evidence of a match. Some early exits precede output initialization.",
+    "templateInput": "Incoming x0 is an array of template pointers, not a contiguous byte database. The first pointee supplies the version header; later candidates are loaded with an eight-byte array stride at 0x2a0c50 and 0x2a136c.",
+    "candidateCount": "Read from process-global state at 0x8e3880. sec_face_detect receives a positive count in incoming w4, retains it in w22 at 0x29daf4 and writes it to that global at 0x29eec8. No upper bound was observed. verify has no explicit count argument; calls therefore share mutable process state.",
+    "optionalScores": "Incoming x3 may be null. Otherwise offsets 0, 4 and 8 receive float-sized comparison outputs; all values and their lifetimes still need a complete contract.",
+    "authenticationRequirements": "A future bridge must require the complete genuine match/liveness result, a valid in-range candidate and a positive enrolled identity for the active user. This report implements no callback or authentication decision."
+  },
+  "diagnosticDescriptor": {
+    "observedSizeAtLeast": 16,
+    "fields": {"0": "pointer to caller-writable bytes", "8": "positive int32 capacity", "12": "int32 flag written by the operation"},
+    "observedWriteCapBytes": 512,
+    "arguments": {"sec_face_liveness": "x1", "sec_face_extractFeature": "x4", "sec_face_register": "x3", "sec_face_verify": "x4", "sec_face_detect": "x7"},
+    "limitation": "The flag also becomes one on rejection paths. It does not indicate a successful biometric result. Field names and semantics are inferred only from the retained accesses."
+  },
+  "detectorArguments": {
+    "x0": "Image descriptor containing the retained pointer/dimension/stride/rotation/layout fields",
+    "w2": "Stored as an operation mode; value 1 changes subsequent database/crop processing, but the full enum contract is unverified",
+    "x3": "Non-null database base; the count-dependent branch indexes contiguous 0x5a900-byte slots. This differs from verify's pointer-array argument.",
+    "w4": "Positive database/candidate count, later retained for verify; upper limit remains unverified",
+    "x5": "Caller-writable detection/result storage; 0x60 bytes are initially cleared and offsets 0x58/0x5c are used later",
+    "x6": "Caller-writable crop/scratch storage; at least 0x18000 bytes are cleared",
+    "x7": "Diagnostic descriptor",
+    "limitation": "Incoming x1's role and complete types remain unverified. These observations are not a callable API header. No detector was run."
+  },
+  "databaseContract": {
+    "initialization": "sec_face_create calls SetEnrollDB(30, 448, 4, 320, 4). SetEnrollDB assigns named globals m_nEnrollSize, m_nFeatureSize, m_nPatch, m_nPartialFeatureSize and m_nPartialPatch through verified GLOB_DAT relocations.",
+    "slotStrideBytes": 370944,
+    "slotStrideHex": "0x5a900",
+    "observedOffsets": {"0x0": "version header begins with 3; second int32 constant is 839", "0x200": "main enrolled-feature region passed to LoadEnrollDB", "0x34a00": "main mean-feature pointer passed to LoadEnrollDB", "0x35100": "partial-feature pointer; first 0x500 bytes copied to temporary storage", "0xcd00": "secondary main-feature pointer passed to LoadEnrollDB", "0x3e200": "secondary partial-feature pointer passed to LoadEnrollDB"},
+    "featureStagingBytes": 12288,
+    "featureStagingHex": "0x3000",
+    "registrationOutput": "Incoming x2 is dereferenced before null validation. It receives a count-indexed lookup value at 0x30a40. The selected 13-element prefix is 0,15,30,50,60,65,70,80,85,90,95,97,100. Complete table bounds and valid index bounds remain unverified.",
+    "limitation": "The 0x3000 feature packet is distinct from a complete database slot. SetEnrollDB's size 30 must not be assumed to be the number of framework identities or the safe bound of the registration lookup. No real template was read or generated."
+  },
+  "conversionContract": {
+    "planarSelector1": "U starts at input + rowStride*allocatedYRows; V starts another quarter of that Y allocation later. Both chroma row addresses advance by the FULL Y rowStride for each pair of Y rows, while chroma column is floor(x/2). This differs from ordinary tightly packed I420.",
+    "planarEvidenceAddresses": ["0x29f2e0", "0x29f2f4", "0x29f360", "0x29f368", "0x29f378", "0x29f388", "0x29f430", "0x29f440"],
+    "zeroRotationMirrorsHorizontally": "At rotation 0, the destination pixel index starts at width-1 for the first row and decreases per source column. Camera/preview orientation must therefore be verified before integration.",
+    "mirrorEvidenceAddresses": ["0x29f348", "0x29f4c8", "0x29f4e8", "0x29f500"],
+    "retainedBgrAllocation": "sec_face_detect allocates width*height*3 only while global imgBGR is null (0x29dea4-0x29decc). No resize branch was observed when geometry changes. Engine-session geometry must be controlled before using this path."
+  },
+  "livenessContract": {
+    "observedBehavior": "check_liveness reaches local checkLiveness, multiple score/edge checks and SRR_checkLiveness. It maintains global history; sec_face_extractFeature's generic zero return is not an independent liveness guarantee.",
+    "parameterRisk": "setParam selector 1 writes a signed input affecting liveness/history. check_liveness has a negative-value branch before the normal score path. No parameter value was changed; an adapter must preserve validated defaults and exclude unchecked settings.",
+    "engineBlockState": "The retained sec_face_liveness/sec_face_verify code can latch a block byte after a repeated-failure counter reaches 20. sec_face_verify reports 100 when that byte is one. This is separate from framework lockout and needs a verified lifetime/reset policy.",
+    "thresholdPolicy": "Preserve initialized threshold arrays. Their complete role, spoof resistance and recognition quality have not been validated."
+  },
+  "implementation": {
+    "component": "native/face-cpu-frame",
+    "function": "NormalizeToNv21",
+    "purpose": "Independently normalize bounded Y/U/V views to owned NV21, avoiding assumptions about camera plane layout or the donor's unusual planar selector.",
+    "validation": "C++17 build with -Wall -Wextra -Werror; synthetic buffer tests passed with AddressSanitizer and UndefinedBehaviorSanitizer.",
+    "nativeDonorLoaded": false,
+    "cameraOpened": false,
+    "biometricDataUsed": false
+  },
+  "remainingWork": [
+    "Complete detector, extraction, global-state and candidate-count parameter contracts, including all buffer bounds",
+    "Establish complete template construction/storage and enrollment completion bounds",
+    "Resolve enrollment authorization without fabricating a credential HAT",
+    "Implement and test per-user positive stable identity mapping and lifecycle",
+    "Implement Samsung Face 2.0 transport and camera acquisition with verified orientation and geometry",
+    "Validate actual genuine/impostor/spoof behavior before treating the matcher as usable",
+    "Resolve service startup/VINTF/labels separately; current phone remains read-only"
+  ],
+  "phoneMutated": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}
