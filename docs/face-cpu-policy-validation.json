@@ -1,0 +1,26 @@
+{
+  "scope": "fail-closed-face-cpu-authorization-policy",
+  "passed": true,
+  "compiler": "clang++",
+  "flags": [
+    "-std=c++17",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fsanitize=address,undefined",
+    "-fno-sanitize-recover=all",
+    "-fno-omit-frame-pointer"
+  ],
+  "sourceSha256": {
+    "face_cpu_policy.h": "540621dbf8bf3fc63daab33e859ac495e2af254be18bfd3811d04f76ae9af585",
+    "face_cpu_policy.cpp": "fd425a57c1f7d1da2d6115e1ef0f47c9cc0b65e22ce967697b47b0f46c8b219c",
+    "test_face_cpu_policy.cpp": "41277144d90ea7efe5af5932b6914d4b6043be6492d1db227671541b7fdfffe2",
+    "run_tests.py": "1915405c22b1375af6e089d1d4c152064e46974667203c4ac174ab9c16514ed0"
+  },
+  "syntheticFaceImagesUsed": false,
+  "nativeDonorLoaded": false,
+  "cameraOpened": false,
+  "biometricTemplatesUsed": false,
+  "readyToInstall": false,
+  "runtimeTested": false
+}
